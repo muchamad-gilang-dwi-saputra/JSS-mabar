@@ -204,7 +204,7 @@ export default function JSSMabarApp() {
   const [showIntro, setShowIntro] = useState<boolean>(true);
 
   const [mainTab, setMainTab] = useState<"ARENA" | "PAYMENT">("ARENA");
-  const [feePerPlayer, setFeePerPlayer] = useState<number>(25000);
+  const [feePerPlayer, setFeePerPlayer] = useState<number>(15000);
 
   const [newName, setNewName] = useState("");
   const [newGender, setNewGender] = useState<"L" | "P">("L");
