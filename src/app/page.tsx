@@ -27,6 +27,10 @@ import {
 
 const emptySubscribe = () => () => {};
 
+type NotificationInput =
+  | { type: 'PLAYING' | 'QUEUED'; match: Match; key?: string }
+  | { type: 'SCHEDULE'; session: Session; isUpdate?: boolean; key?: string };
+
 export default function JSSMabarApp() {
   const isClient = useSyncExternalStore(
     emptySubscribe,
@@ -47,6 +51,7 @@ export default function JSSMabarApp() {
     useState<ActiveNotification | null>(null);
   const currentSessionIdRef = useRef<string | null>(null);
   const lastNotifiedKeyRef = useRef<string>('');
+  const notifSeqRef = useRef<number>(0);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -72,10 +77,37 @@ export default function JSSMabarApp() {
   const [reqB1, setReqB1] = useState('');
   const [reqB2, setReqB2] = useState('');
 
-  const pushUniqueNotification = useCallback((notif: ActiveNotification) => {
-    if (lastNotifiedKeyRef.current === notif.key) return;
-    lastNotifiedKeyRef.current = notif.key;
-    setActiveNotification(notif);
+  const pushNotification = useCallback((notif: NotificationInput, dedup = false) => {
+    const nextSeq = notifSeqRef.current + 1;
+    const baseKey =
+      notif.key ??
+      (notif.type === 'SCHEDULE'
+        ? `session-${notif.session.id}-${notif.session.play_date}-${notif.session.title ?? ''}-${
+            notif.isUpdate ? 'UPDATE' : 'INSERT'
+          }`
+        : `${notif.match.id}-${notif.type}-${notif.match.court_number ?? 0}`);
+
+    if (dedup && lastNotifiedKeyRef.current === baseKey) return;
+
+    notifSeqRef.current = nextSeq;
+    lastNotifiedKeyRef.current = baseKey;
+
+    const finalNotif: ActiveNotification =
+      notif.type === 'SCHEDULE'
+        ? {
+            key: dedup ? baseKey : `${baseKey}#${nextSeq}`,
+            type: 'SCHEDULE',
+            session: notif.session,
+            isUpdate: notif.isUpdate,
+          }
+        : {
+            key: dedup ? baseKey : `${baseKey}#${nextSeq}`,
+            type: notif.type,
+            match: notif.match,
+          };
+
+    console.log('[NOTIF]', finalNotif.type, finalNotif.key);
+    setActiveNotification(finalNotif);
   }, []);
 
   useEffect(() => {
@@ -228,15 +260,14 @@ export default function JSSMabarApp() {
         if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
           const rawSession = payload.new as Partial<Session> | null;
           if (rawSession && rawSession.id && rawSession.play_date) {
-            const notifKey = `session-${rawSession.id}-${rawSession.play_date}-${
-              rawSession.title ?? ''
-            }-${payload.eventType}`;
-            pushUniqueNotification({
-              key: notifKey,
-              type: 'SCHEDULE',
-              session: rawSession as Session,
-              isUpdate: payload.eventType === 'UPDATE',
-            });
+            pushNotification(
+              {
+                type: 'SCHEDULE',
+                session: rawSession as Session,
+                isUpdate: payload.eventType === 'UPDATE',
+              },
+              true
+            );
           }
         }
       })
@@ -263,11 +294,14 @@ export default function JSSMabarApp() {
               .join(',');
             const notifKey = `${raw.id}-${notifType}-${raw.court_number ?? 0}-${teamSignature}`;
 
-            pushUniqueNotification({
-              key: notifKey,
-              match: raw as Match,
-              type: notifType,
-            });
+            pushNotification(
+              {
+                key: notifKey,
+                match: raw as Match,
+                type: notifType,
+              },
+              true
+            );
           }
         }
       })
@@ -276,7 +310,7 @@ export default function JSSMabarApp() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [selectedDate, fetchSessions, fetchSessionData, pushUniqueNotification]);
+  }, [selectedDate, fetchSessions, fetchSessionData, pushNotification]);
 
   const activeMatches = matches
     .filter((m) => !m.is_finished && m.status !== 'QUEUED')
@@ -316,8 +350,7 @@ export default function JSSMabarApp() {
 
     if (error || !created) return;
 
-    pushUniqueNotification({
-      key: `session-${created.id}-${created.play_date}-${created.title ?? ''}-INSERT`,
+    pushNotification({
       type: 'SCHEDULE',
       session: created as Session,
       isUpdate: false,
@@ -351,6 +384,9 @@ export default function JSSMabarApp() {
   };
 
   const handleSaveBulkSchedules = async (items: { play_date: string; title: string }[]) => {
+    let lastSavedSession: Session | null = null;
+    let lastWasUpdate = false;
+
     for (const item of items) {
       const { data: existing } = await supabase
         .from('sessions')
@@ -367,12 +403,8 @@ export default function JSSMabarApp() {
           .single();
 
         if (updated) {
-          pushUniqueNotification({
-            key: `session-${updated.id}-${updated.play_date}-${updated.title ?? ''}-UPDATE`,
-            type: 'SCHEDULE',
-            session: updated as Session,
-            isUpdate: true,
-          });
+          lastSavedSession = updated as Session;
+          lastWasUpdate = true;
         }
       } else {
         const { data: inserted } = await supabase
@@ -385,12 +417,8 @@ export default function JSSMabarApp() {
           .single();
 
         if (inserted) {
-          pushUniqueNotification({
-            key: `session-${inserted.id}-${inserted.play_date}-${inserted.title ?? ''}-INSERT`,
-            type: 'SCHEDULE',
-            session: inserted as Session,
-            isUpdate: false,
-          });
+          lastSavedSession = inserted as Session;
+          lastWasUpdate = false;
         }
       }
     }
@@ -399,6 +427,16 @@ export default function JSSMabarApp() {
     if (items.length > 0) {
       setSelectedDate(items[items.length - 1].play_date);
       await fetchSessionData(items[items.length - 1].play_date);
+    }
+
+    setShowScheduleModal(false);
+
+    if (lastSavedSession) {
+      pushNotification({
+        type: 'SCHEDULE',
+        session: lastSavedSession,
+        isUpdate: lastWasUpdate,
+      });
     }
   };
 
@@ -591,11 +629,9 @@ export default function JSSMabarApp() {
       return;
     }
 
-    const teamSignature = [...spinResult.teamA, ...spinResult.teamB].map((p) => p.id).join(',');
-    pushUniqueNotification({
-      key: `${insertedMatch.id}-PLAYING-${selectedCourt}-${teamSignature}`,
-      match: insertedMatch as Match,
+    pushNotification({
       type: 'PLAYING',
+      match: insertedMatch as Match,
     });
 
     const selectedIds = [...spinResult.teamA, ...spinResult.teamB].map((p) => p.id);
@@ -631,11 +667,9 @@ export default function JSSMabarApp() {
       return;
     }
 
-    const teamSignature = [...spinResult.teamA, ...spinResult.teamB].map((p) => p.id).join(',');
-    pushUniqueNotification({
-      key: `${insertedMatch.id}-QUEUED-0-${teamSignature}`,
-      match: insertedMatch as Match,
+    pushNotification({
       type: 'QUEUED',
+      match: insertedMatch as Match,
     });
 
     resetFormSelection();
@@ -669,11 +703,9 @@ export default function JSSMabarApp() {
       .single();
 
     if (updatedMatch) {
-      const teamSignature = [...match.team_a, ...match.team_b].map((p) => p.id).join(',');
-      pushUniqueNotification({
-        key: `${updatedMatch.id}-PLAYING-${targetCourt}-${teamSignature}`,
-        match: updatedMatch as Match,
+      pushNotification({
         type: 'PLAYING',
+        match: updatedMatch as Match,
       });
     }
 
@@ -720,11 +752,9 @@ export default function JSSMabarApp() {
     if (updatedMatch && !updatedMatch.is_finished) {
       const notifType: 'PLAYING' | 'QUEUED' =
         updatedMatch.status === 'QUEUED' ? 'QUEUED' : 'PLAYING';
-      const teamSignature = [...payload.team_a, ...payload.team_b].map((p) => p.id).join(',');
-      pushUniqueNotification({
-        key: `${updatedMatch.id}-${notifType}-${updatedMatch.court_number ?? 0}-${teamSignature}`,
-        match: updatedMatch as Match,
+      pushNotification({
         type: notifType,
+        match: updatedMatch as Match,
       });
     }
 

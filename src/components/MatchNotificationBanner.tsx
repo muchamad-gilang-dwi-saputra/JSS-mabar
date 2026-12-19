@@ -47,7 +47,7 @@ export function MatchNotificationBanner({
           animate={{ y: 0, opacity: 1, scale: 1 }}
           exit={{ y: -90, opacity: 0, scale: 0.95 }}
           transition={{ type: 'spring', stiffness: 220, damping: 20 }}
-          className="fixed top-20 left-1/2 -translate-x-1/2 z-50 w-[94%] max-w-lg"
+          className="fixed top-20 left-1/2 -translate-x-1/2 z-[70] w-[94%] max-w-lg"
         >
           <div className="p-4 rounded-3xl bg-[#09090C]/95 backdrop-blur-xl border-2 border-[#F5B82E] shadow-[0_18px_50px_rgba(245,184,46,0.4)] flex items-start justify-between gap-3">
             {notification.type === 'SCHEDULE' ? (
