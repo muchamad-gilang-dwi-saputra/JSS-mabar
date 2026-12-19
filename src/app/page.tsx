@@ -72,6 +72,12 @@ export default function JSSMabarApp() {
   const [reqB1, setReqB1] = useState('');
   const [reqB2, setReqB2] = useState('');
 
+  const pushUniqueNotification = useCallback((notif: ActiveNotification) => {
+    if (lastNotifiedKeyRef.current === notif.key) return;
+    lastNotifiedKeyRef.current = notif.key;
+    setActiveNotification(notif);
+  }, []);
+
   useEffect(() => {
     currentSessionIdRef.current = currentSession?.id ?? null;
   }, [currentSession?.id]);
@@ -225,15 +231,12 @@ export default function JSSMabarApp() {
             const notifKey = `session-${rawSession.id}-${rawSession.play_date}-${
               rawSession.title ?? ''
             }-${payload.eventType}`;
-            if (lastNotifiedKeyRef.current !== notifKey) {
-              lastNotifiedKeyRef.current = notifKey;
-              setActiveNotification({
-                key: notifKey,
-                type: 'SCHEDULE',
-                session: rawSession as Session,
-                isUpdate: payload.eventType === 'UPDATE',
-              });
-            }
+            pushUniqueNotification({
+              key: notifKey,
+              type: 'SCHEDULE',
+              session: rawSession as Session,
+              isUpdate: payload.eventType === 'UPDATE',
+            });
           }
         }
       })
@@ -260,14 +263,11 @@ export default function JSSMabarApp() {
               .join(',');
             const notifKey = `${raw.id}-${notifType}-${raw.court_number ?? 0}-${teamSignature}`;
 
-            if (lastNotifiedKeyRef.current !== notifKey) {
-              lastNotifiedKeyRef.current = notifKey;
-              setActiveNotification({
-                key: notifKey,
-                match: raw as Match,
-                type: notifType,
-              });
-            }
+            pushUniqueNotification({
+              key: notifKey,
+              match: raw as Match,
+              type: notifType,
+            });
           }
         }
       })
@@ -276,7 +276,7 @@ export default function JSSMabarApp() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [selectedDate, fetchSessions, fetchSessionData]);
+  }, [selectedDate, fetchSessions, fetchSessionData, pushUniqueNotification]);
 
   const activeMatches = matches
     .filter((m) => !m.is_finished && m.status !== 'QUEUED')
@@ -316,6 +316,13 @@ export default function JSSMabarApp() {
 
     if (error || !created) return;
 
+    pushUniqueNotification({
+      key: `session-${created.id}-${created.play_date}-${created.title ?? ''}-INSERT`,
+      type: 'SCHEDULE',
+      session: created as Session,
+      isUpdate: false,
+    });
+
     if (copyFromLatest && sessions.length > 0) {
       const latestSession = sessions[0];
       const { data: prevPlayers } = await supabase
@@ -352,12 +359,39 @@ export default function JSSMabarApp() {
         .maybeSingle();
 
       if (existing) {
-        await supabase.from('sessions').update({ title: item.title }).eq('id', existing.id);
+        const { data: updated } = await supabase
+          .from('sessions')
+          .update({ title: item.title })
+          .eq('id', existing.id)
+          .select()
+          .single();
+
+        if (updated) {
+          pushUniqueNotification({
+            key: `session-${updated.id}-${updated.play_date}-${updated.title ?? ''}-UPDATE`,
+            type: 'SCHEDULE',
+            session: updated as Session,
+            isUpdate: true,
+          });
+        }
       } else {
-        await supabase.from('sessions').insert({
-          play_date: item.play_date,
-          title: item.title,
-        });
+        const { data: inserted } = await supabase
+          .from('sessions')
+          .insert({
+            play_date: item.play_date,
+            title: item.title,
+          })
+          .select()
+          .single();
+
+        if (inserted) {
+          pushUniqueNotification({
+            key: `session-${inserted.id}-${inserted.play_date}-${inserted.title ?? ''}-INSERT`,
+            type: 'SCHEDULE',
+            session: inserted as Session,
+            isUpdate: false,
+          });
+        }
       }
     }
 
@@ -537,21 +571,32 @@ export default function JSSMabarApp() {
 
     const nextMatchNum = matches.length > 0 ? Math.max(...matches.map((m) => m.match_number)) + 1 : 1;
 
-    const { error } = await supabase.from('matches').insert({
-      session_id: currentSession.id,
-      match_number: nextMatchNum,
-      category: spinResult.resolvedCategory,
-      team_a: spinResult.teamA,
-      team_b: spinResult.teamB,
-      is_finished: false,
-      status: 'PLAYING',
-      court_number: selectedCourt,
-    });
+    const { data: insertedMatch, error } = await supabase
+      .from('matches')
+      .insert({
+        session_id: currentSession.id,
+        match_number: nextMatchNum,
+        category: spinResult.resolvedCategory,
+        team_a: spinResult.teamA,
+        team_b: spinResult.teamB,
+        is_finished: false,
+        status: 'PLAYING',
+        court_number: selectedCourt,
+      })
+      .select()
+      .single();
 
-    if (error) {
+    if (error || !insertedMatch) {
       setErrorMsg('Pastikan kolom status & court_number sudah ditambahkan di Supabase SQL Editor.');
       return;
     }
+
+    const teamSignature = [...spinResult.teamA, ...spinResult.teamB].map((p) => p.id).join(',');
+    pushUniqueNotification({
+      key: `${insertedMatch.id}-PLAYING-${selectedCourt}-${teamSignature}`,
+      match: insertedMatch as Match,
+      type: 'PLAYING',
+    });
 
     const selectedIds = [...spinResult.teamA, ...spinResult.teamB].map((p) => p.id);
     await supabase.from('players').update({ status: 'PLAYING' }).in('id', selectedIds);
@@ -566,21 +611,32 @@ export default function JSSMabarApp() {
 
     const nextMatchNum = matches.length > 0 ? Math.max(...matches.map((m) => m.match_number)) + 1 : 1;
 
-    const { error } = await supabase.from('matches').insert({
-      session_id: currentSession.id,
-      match_number: nextMatchNum,
-      category: spinResult.resolvedCategory,
-      team_a: spinResult.teamA,
-      team_b: spinResult.teamB,
-      is_finished: false,
-      status: 'QUEUED',
-      court_number: null,
-    });
+    const { data: insertedMatch, error } = await supabase
+      .from('matches')
+      .insert({
+        session_id: currentSession.id,
+        match_number: nextMatchNum,
+        category: spinResult.resolvedCategory,
+        team_a: spinResult.teamA,
+        team_b: spinResult.teamB,
+        is_finished: false,
+        status: 'QUEUED',
+        court_number: null,
+      })
+      .select()
+      .single();
 
-    if (error) {
+    if (error || !insertedMatch) {
       setErrorMsg('Pastikan kolom status & court_number sudah ditambahkan di Supabase SQL Editor.');
       return;
     }
+
+    const teamSignature = [...spinResult.teamA, ...spinResult.teamB].map((p) => p.id).join(',');
+    pushUniqueNotification({
+      key: `${insertedMatch.id}-QUEUED-0-${teamSignature}`,
+      match: insertedMatch as Match,
+      type: 'QUEUED',
+    });
 
     resetFormSelection();
     fetchSessionData(selectedDate);
@@ -605,10 +661,21 @@ export default function JSSMabarApp() {
       return;
     }
 
-    await supabase
+    const { data: updatedMatch } = await supabase
       .from('matches')
       .update({ status: 'PLAYING', court_number: targetCourt })
-      .eq('id', match.id);
+      .eq('id', match.id)
+      .select()
+      .single();
+
+    if (updatedMatch) {
+      const teamSignature = [...match.team_a, ...match.team_b].map((p) => p.id).join(',');
+      pushUniqueNotification({
+        key: `${updatedMatch.id}-PLAYING-${targetCourt}-${teamSignature}`,
+        match: updatedMatch as Match,
+        type: 'PLAYING',
+      });
+    }
 
     await supabase.from('players').update({ status: 'PLAYING' }).in('id', matchPlayerIds);
 
@@ -637,7 +704,7 @@ export default function JSSMabarApp() {
       }
     }
 
-    await supabase
+    const { data: updatedMatch } = await supabase
       .from('matches')
       .update({
         match_number: payload.match_number,
@@ -646,7 +713,20 @@ export default function JSSMabarApp() {
         team_b: payload.team_b,
         category: updatedCategory,
       })
-      .eq('id', payload.id);
+      .eq('id', payload.id)
+      .select()
+      .single();
+
+    if (updatedMatch && !updatedMatch.is_finished) {
+      const notifType: 'PLAYING' | 'QUEUED' =
+        updatedMatch.status === 'QUEUED' ? 'QUEUED' : 'PLAYING';
+      const teamSignature = [...payload.team_a, ...payload.team_b].map((p) => p.id).join(',');
+      pushUniqueNotification({
+        key: `${updatedMatch.id}-${notifType}-${updatedMatch.court_number ?? 0}-${teamSignature}`,
+        match: updatedMatch as Match,
+        type: notifType,
+      });
+    }
 
     fetchSessionData(selectedDate);
   };
