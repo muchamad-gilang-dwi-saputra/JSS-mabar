@@ -22,7 +22,7 @@ import { LoginModal } from '@/components/LoginModal';
 import { ScheduleModal } from '@/components/ScheduleModal';
 import {
   MatchNotificationBanner,
-  ActiveMatchNotification,
+  ActiveNotification,
 } from '@/components/MatchNotificationBanner';
 
 const emptySubscribe = () => () => {};
@@ -44,7 +44,7 @@ export default function JSSMabarApp() {
   const [showLoginModal, setShowLoginModal] = useState<boolean>(false);
   const [showScheduleModal, setShowScheduleModal] = useState<boolean>(false);
   const [activeNotification, setActiveNotification] =
-    useState<ActiveMatchNotification | null>(null);
+    useState<ActiveNotification | null>(null);
   const currentSessionIdRef = useRef<string | null>(null);
   const lastNotifiedKeyRef = useRef<string>('');
 
@@ -215,9 +215,27 @@ export default function JSSMabarApp() {
 
     const channel = supabase
       .channel('jss-realtime')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'sessions' }, () => {
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'sessions' }, (payload) => {
         fetchSessions();
         fetchSessionData(selectedDate);
+
+        if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+          const rawSession = payload.new as Partial<Session> | null;
+          if (rawSession && rawSession.id && rawSession.play_date) {
+            const notifKey = `session-${rawSession.id}-${rawSession.play_date}-${
+              rawSession.title ?? ''
+            }-${payload.eventType}`;
+            if (lastNotifiedKeyRef.current !== notifKey) {
+              lastNotifiedKeyRef.current = notifKey;
+              setActiveNotification({
+                key: notifKey,
+                type: 'SCHEDULE',
+                session: rawSession as Session,
+                isUpdate: payload.eventType === 'UPDATE',
+              });
+            }
+          }
+        }
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'players' }, () => {
         fetchSessionData(selectedDate);
