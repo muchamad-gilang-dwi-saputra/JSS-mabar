@@ -32,7 +32,7 @@ export function LoginModal({
         <div className="flex items-center justify-between">
           <h3 className="font-black text-base flex items-center gap-2 text-white">
             <Unlock className="w-4 h-4 text-[#F5B82E]" />
-            Login Panitia JSS
+            Login Admin JSS
           </h3>
           <button onClick={onClose} className="text-zinc-300 hover:text-white cursor-pointer">
             <X className="w-5 h-5" />
@@ -43,7 +43,7 @@ export function LoginModal({
           <input
             type="email"
             required
-            placeholder="Email panitia..."
+            placeholder="Email Admin..."
             value={email}
             onChange={(e) => onEmailChange(e.target.value)}
             className="w-full px-3.5 py-2.5 rounded-xl bg-[#000000] border border-zinc-700 text-base sm:text-sm font-semibold text-white focus:outline-none focus:border-[#F5B82E]"

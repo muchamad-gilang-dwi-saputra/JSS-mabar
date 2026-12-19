@@ -65,7 +65,7 @@ export function PaymentPanel({
             <p className="text-xs text-zinc-300 mt-0.5">
               {isAdmin
                 ? 'Ketuk tombol status di kanan nama member untuk menandai Lunas / Belum Bayar.'
-                : 'Status pembayaran member diperbarui secara real-time oleh panitia.'}
+                : 'Status pembayaran member diperbarui secara real-time oleh Admin.'}
             </p>
           </div>
 

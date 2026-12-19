@@ -298,7 +298,7 @@ export function MatchmakingArena({
                     ? 'Match #1 akan mengambil 4 pemain teratas sesuai urutan kedatangan.'
                     : 'Tekan SPIN RATA untuk mengacak partai—bisa langsung dimasukkan ke Antrean!'
                   : 'Pilih 4 pemain di atas lalu tekan Pasang Request.'
-                : 'Menunggu panitia menyiapkan pertandingan berikutnya...'}
+                : 'Menunggu Admin menyiapkan pertandingan berikutnya...'}
             </p>
           </div>
         )}

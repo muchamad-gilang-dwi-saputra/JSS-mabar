@@ -122,7 +122,7 @@ export function CourtBoard({
 
         {queuedMatches.length === 0 ? (
           <p className="text-xs text-zinc-300">
-            Belum ada antrean partai. Panitia bisa spin lebih dulu lalu klik &ldquo;+ Masuk Antrean&rdquo;.
+            Belum ada antrean partai. Admin bisa spin lebih dulu lalu klik &ldquo;+ Masuk Antrean&rdquo;.
           </p>
         ) : (
           <div className="space-y-3">

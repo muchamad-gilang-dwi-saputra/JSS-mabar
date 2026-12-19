@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react';
+import Image from 'next/image';
 import { Calendar, Clock } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import {
@@ -274,7 +275,7 @@ export default function JSSMabarApp() {
     setAuthError('');
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) {
-      setAuthError('Email atau password panitia salah.');
+      setAuthError('Email atau password admin salah.');
     } else {
       setShowLoginModal(false);
       setEmail('');
@@ -698,7 +699,25 @@ export default function JSSMabarApp() {
   const unpaidCount = players.length - paidCount;
 
   return (
-    <div className="min-h-screen bg-[#000000] text-white pb-20 selection:bg-[#F5B82E] selection:text-black">
+    <div className="relative min-h-screen bg-[#000000] text-white pb-20 selection:bg-[#F5B82E] selection:text-black overflow-x-hidden">
+      {/* BACKGROUND WATERMARK LOGO JSS TRANSPARAN */}
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 z-0 pointer-events-none flex items-center justify-center overflow-hidden"
+      >
+        <div className="relative flex items-center justify-center">
+          <div className="absolute w-72 h-72 sm:w-[440px] sm:h-[440px] rounded-full bg-[#F5B82E]/[0.05] blur-3xl" />
+          <Image
+            src="/logo-jss-background.png"
+            alt=""
+            width={440}
+            height={440}
+            unoptimized
+            className="w-72 h-72 sm:w-[440px] sm:h-[440px] object-contain opacity-[0.12] select-none"
+          />
+        </div>
+      </div>
+
       <SplashScreen
         showIntro={showIntro}
         onFinish={() => setShowIntro(false)}
@@ -706,158 +725,160 @@ export default function JSSMabarApp() {
         onLogoError={() => setLogoError(true)}
       />
 
-      <Header
-        isAdmin={isAdmin}
-        logoError={logoError}
-        onLogoError={() => setLogoError(true)}
-        onOpenLogin={() => setShowLoginModal(true)}
-        onLogout={handleLogout}
-      />
-
-      <MatchNotificationBanner
-        notification={activeNotification}
-        onDismiss={() => setActiveNotification(null)}
-      />
-
-      <main className="max-w-6xl mx-auto px-4 pt-6 space-y-6">
-        <SessionBar
-          selectedDate={selectedDate}
-          onDateChange={setSelectedDate}
-          sessions={sessions}
-          currentSession={currentSession}
-          mainTab={mainTab}
-          onTabChange={setMainTab}
-          paidCount={paidCount}
-          unpaidCount={unpaidCount}
-          totalPlayers={players.length}
+      <div className="relative z-10">
+        <Header
           isAdmin={isAdmin}
-          onCreateSession={createSession}
-          onOpenScheduleModal={() => setShowScheduleModal(true)}
+          logoError={logoError}
+          onLogoError={() => setLogoError(true)}
+          onOpenLogin={() => setShowLoginModal(true)}
+          onLogout={handleLogout}
         />
 
-        {!currentSession ? (
-          <div className="py-12 px-4 sm:px-6 rounded-3xl bg-[#070709] border border-zinc-800 flex flex-col items-center gap-6">
-            <div className="text-center space-y-2">
-              <Shuttlecock3D className="w-16 h-16 mx-auto" />
-              <p className="text-zinc-200 text-sm font-medium">
-                Belum ada jadwal mabar aktif pada tanggal{' '}
-                <span className="text-[#F5B82E] font-extrabold">{selectedDate}</span>.
-              </p>
-            </div>
+        <MatchNotificationBanner
+          notification={activeNotification}
+          onDismiss={() => setActiveNotification(null)}
+        />
 
-            {sessions.length > 0 && (
-              <div className="w-full max-w-2xl space-y-3">
-                <p className="text-xs font-black uppercase tracking-wider text-center text-[#F5B82E]">
-                  Jadwal Mabar JSS Terdaftar (Klik Tanggal untuk Buka)
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {[...sessions]
-                    .sort((a, b) => a.play_date.localeCompare(b.play_date))
-                    .map((s) => (
-                      <button
-                        key={s.id}
-                        onClick={() => setSelectedDate(s.play_date)}
-                        className="p-4 rounded-2xl bg-[#000000] hover:bg-zinc-950 border border-zinc-800 hover:border-[#F5B82E] text-left transition cursor-pointer space-y-1.5"
-                      >
-                        <div className="flex items-center gap-2 text-xs font-black text-white">
-                          <Calendar className="w-4 h-4 text-[#F5B82E]" />
-                          {new Date(s.play_date + 'T00:00:00').toLocaleDateString('id-ID', {
-                            weekday: 'long',
-                            day: 'numeric',
-                            month: 'long',
-                          })}
-                        </div>
-                        <p className="text-xs font-semibold text-zinc-300 flex items-start gap-1.5">
-                          <Clock className="w-3.5 h-3.5 text-[#F5B82E] shrink-0 mt-0.5" />
-                          <span>{s.title || 'Jadwal Mabar JSS'}</span>
-                        </p>
-                      </button>
-                    ))}
-                </div>
-              </div>
-            )}
-          </div>
-        ) : mainTab === 'PAYMENT' ? (
-          <PaymentPanel
+        <main className="max-w-6xl mx-auto px-4 pt-6 space-y-6">
+          <SessionBar
             selectedDate={selectedDate}
-            players={players}
-            feePerPlayer={feePerPlayer}
-            onFeeChange={setFeePerPlayer}
+            onDateChange={setSelectedDate}
+            sessions={sessions}
+            currentSession={currentSession}
+            mainTab={mainTab}
+            onTabChange={setMainTab}
+            paidCount={paidCount}
+            unpaidCount={unpaidCount}
+            totalPlayers={players.length}
             isAdmin={isAdmin}
-            errorMsg={errorMsg}
-            onTogglePaid={togglePaid}
+            onCreateSession={createSession}
+            onOpenScheduleModal={() => setShowScheduleModal(true)}
           />
-        ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-7 space-y-6">
-              <MatchmakingArena
-                isAdmin={isAdmin}
-                isFirstMatch={isFirstMatch}
-                arenaMode={arenaMode}
-                onArenaModeChange={(mode) => {
-                  setArenaMode(mode);
-                  setErrorMsg('');
-                }}
-                category={category}
-                onCategoryChange={setCategory}
-                standbyPlayers={standbyPlayers}
-                reqA1={reqA1}
-                reqA2={reqA2}
-                reqB1={reqB1}
-                reqB2={reqB2}
-                onReqA1Change={setReqA1}
-                onReqA2Change={setReqA2}
-                onReqB1Change={setReqB1}
-                onReqB2Change={setReqB2}
-                spinCount={spinCount}
-                isSpinning={isSpinning}
-                spinResult={spinResult}
-                errorMsg={errorMsg}
-                selectedCourt={selectedCourt}
-                onSelectCourt={(court) => {
-                  setSelectedCourt(court);
-                  setErrorMsg('');
-                }}
-                occupiedCourts={occupiedCourts}
-                onSpin={handleSpin}
-                onApplyRequest={handleApplyRequest}
-                onQueueMatch={queueMatch}
-                onStartMatch={startMatch}
-              />
 
-              <CourtBoard
-                players={players}
-                queuedMatches={queuedMatches}
-                activeMatches={activeMatches}
-                occupiedCourts={occupiedCourts}
+          {!currentSession ? (
+            <div className="py-12 px-4 sm:px-6 rounded-3xl bg-[#070709]/80 backdrop-blur-sm border border-zinc-800 flex flex-col items-center gap-6">
+              <div className="text-center space-y-2">
+                <Shuttlecock3D className="w-16 h-16 mx-auto" />
+                <p className="text-zinc-200 text-sm font-medium">
+                  Belum ada jadwal mabar aktif pada tanggal{' '}
+                  <span className="text-[#F5B82E] font-extrabold">{selectedDate}</span>.
+                </p>
+              </div>
+
+              {sessions.length > 0 && (
+                <div className="w-full max-w-2xl space-y-3">
+                  <p className="text-xs font-black uppercase tracking-wider text-center text-[#F5B82E]">
+                    Jadwal Mabar JSS Terdaftar (Klik Tanggal untuk Buka)
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {[...sessions]
+                      .sort((a, b) => a.play_date.localeCompare(b.play_date))
+                      .map((s) => (
+                        <button
+                          key={s.id}
+                          onClick={() => setSelectedDate(s.play_date)}
+                          className="p-4 rounded-2xl bg-[#000000]/90 hover:bg-zinc-950 border border-zinc-800 hover:border-[#F5B82E] text-left transition cursor-pointer space-y-1.5"
+                        >
+                          <div className="flex items-center gap-2 text-xs font-black text-white">
+                            <Calendar className="w-4 h-4 text-[#F5B82E]" />
+                            {new Date(s.play_date + 'T00:00:00').toLocaleDateString('id-ID', {
+                              weekday: 'long',
+                              day: 'numeric',
+                              month: 'long',
+                            })}
+                          </div>
+                          <p className="text-xs font-semibold text-zinc-300 flex items-start gap-1.5">
+                            <Clock className="w-3.5 h-3.5 text-[#F5B82E] shrink-0 mt-0.5" />
+                            <span>{s.title || 'Jadwal Mabar JSS'}</span>
+                          </p>
+                        </button>
+                      ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : mainTab === 'PAYMENT' ? (
+            <PaymentPanel
+              selectedDate={selectedDate}
+              players={players}
+              feePerPlayer={feePerPlayer}
+              onFeeChange={setFeePerPlayer}
+              isAdmin={isAdmin}
+              errorMsg={errorMsg}
+              onTogglePaid={togglePaid}
+            />
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="lg:col-span-7 space-y-6">
+                <MatchmakingArena
+                  isAdmin={isAdmin}
+                  isFirstMatch={isFirstMatch}
+                  arenaMode={arenaMode}
+                  onArenaModeChange={(mode) => {
+                    setArenaMode(mode);
+                    setErrorMsg('');
+                  }}
+                  category={category}
+                  onCategoryChange={setCategory}
+                  standbyPlayers={standbyPlayers}
+                  reqA1={reqA1}
+                  reqA2={reqA2}
+                  reqB1={reqB1}
+                  reqB2={reqB2}
+                  onReqA1Change={setReqA1}
+                  onReqA2Change={setReqA2}
+                  onReqB1Change={setReqB1}
+                  onReqB2Change={setReqB2}
+                  spinCount={spinCount}
+                  isSpinning={isSpinning}
+                  spinResult={spinResult}
+                  errorMsg={errorMsg}
+                  selectedCourt={selectedCourt}
+                  onSelectCourt={(court) => {
+                    setSelectedCourt(court);
+                    setErrorMsg('');
+                  }}
+                  occupiedCourts={occupiedCourts}
+                  onSpin={handleSpin}
+                  onApplyRequest={handleApplyRequest}
+                  onQueueMatch={queueMatch}
+                  onStartMatch={startMatch}
+                />
+
+                <CourtBoard
+                  players={players}
+                  queuedMatches={queuedMatches}
+                  activeMatches={activeMatches}
+                  occupiedCourts={occupiedCourts}
+                  isAdmin={isAdmin}
+                  onPromoteQueued={promoteQueuedMatch}
+                  onCancelQueued={cancelQueuedMatch}
+                  onCancelActive={cancelActiveMatch}
+                  onFinishActive={finishMatch}
+                  onUpdateMatch={handleUpdateMatch}
+                />
+              </div>
+
+              <PlayerRoster
+                totalPlayers={players.length}
+                sortedDisplayPlayers={sortedDisplayPlayers}
+                queuedPlayerMap={queuedPlayerMap}
+                latestMatchNum={latestMatchNum}
                 isAdmin={isAdmin}
-                onPromoteQueued={promoteQueuedMatch}
-                onCancelQueued={cancelQueuedMatch}
-                onCancelActive={cancelActiveMatch}
-                onFinishActive={finishMatch}
-                onUpdateMatch={handleUpdateMatch}
+                newName={newName}
+                onNewNameChange={setNewName}
+                newGender={newGender}
+                onNewGenderChange={setNewGender}
+                onAddPlayer={handleAddPlayer}
+                onToggleRest={toggleRest}
+                onToggleHome={toggleHome}
+                onUpdatePlayer={handleUpdatePlayer}
+                onDeletePlayer={deletePlayer}
               />
             </div>
-
-            <PlayerRoster
-              totalPlayers={players.length}
-              sortedDisplayPlayers={sortedDisplayPlayers}
-              queuedPlayerMap={queuedPlayerMap}
-              latestMatchNum={latestMatchNum}
-              isAdmin={isAdmin}
-              newName={newName}
-              onNewNameChange={setNewName}
-              newGender={newGender}
-              onNewGenderChange={setNewGender}
-              onAddPlayer={handleAddPlayer}
-              onToggleRest={toggleRest}
-              onToggleHome={toggleHome}
-              onUpdatePlayer={handleUpdatePlayer}
-              onDeletePlayer={deletePlayer}
-            />
-          </div>
-        )}
-      </main>
+          )}
+        </main>
+      </div>
 
       <LoginModal
         show={showLoginModal}

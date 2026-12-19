@@ -53,7 +53,7 @@ export function Header({
             </div>
             <p className="text-xs text-zinc-200 flex items-center gap-2 font-medium mt-0.5">
               <span className="w-2.5 h-2.5 rounded-full bg-[#F5B82E] animate-ping" />
-              {isAdmin ? 'Mode Panitia (Full Akses)' : 'Mode Member (Live View)'}
+              {isAdmin ? 'Mode Admin (Full Akses)' : 'Mode Member (Live View)'}
             </p>
           </div>
         </div>
@@ -73,7 +73,7 @@ export function Header({
               className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#F5B82E] hover:bg-[#FACC15] text-black text-xs font-black transition cursor-pointer shadow-[0_0_20px_rgba(245,184,46,0.3)]"
             >
               <Lock className="w-4 h-4 text-black" />
-              Login Panitia
+              Login Admin
             </button>
           )}
         </div>
