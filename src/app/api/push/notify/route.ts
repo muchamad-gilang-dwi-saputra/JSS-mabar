@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import webpush from 'web-push';
+import { setVapidDetails, sendNotification } from 'web-push';
 import { createClient } from '@supabase/supabase-js';
 
 function getSupabaseAdmin() {
@@ -40,7 +40,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Title dan body wajib diisi.' }, { status: 400 });
     }
 
-    webpush.setVapidDetails(subject, publicKey, privateKey);
+    setVapidDetails(subject, publicKey, privateKey);
 
     const { data: subs, error } = await supabase
       .from('push_subscriptions')
@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
     await Promise.all(
       (subs || []).map(async (sub) => {
         try {
-          await webpush.sendNotification(
+          await sendNotification(
             {
               endpoint: sub.endpoint,
               keys: { p256dh: sub.p256dh, auth: sub.auth },
