@@ -141,7 +141,7 @@ export default function JSSMabarApp() {
       .catch(() => {});
   }, [isClient]);
 
-  const handleEnableDevicePush = async () => {
+     const handleEnableDevicePush = async () => {
     setPushLoading(true);
     setPushFeedback('');
     try {
@@ -152,6 +152,28 @@ export default function JSSMabarApp() {
       setPushFeedback(err instanceof Error ? err.message : 'Gagal mengaktifkan notifikasi HP.');
     } finally {
       setPushLoading(false);
+    }
+  };
+
+  const handleTestDevicePush = async () => {
+    setPushLoading(true);
+    setPushFeedback('');
+    const result = await sendBroadcastPush({
+      title: 'Tes Notifikasi JSS Mabar',
+      body: 'Notifikasi HP berhasil terhubung!',
+      url: selectedDate ? `/?date=${selectedDate}` : '/',
+      tag: 'jss-test-notif',
+    });
+    setPushLoading(false);
+
+    if (!result.ok) {
+      setPushFeedback(`Gagal kirim: ${result.error}`);
+    } else if ((result.total ?? 0) === 0) {
+      setPushFeedback('Belum ada perangkat terdaftar di tabel push_subscriptions (0 perangkat).');
+    } else if ((result.sent ?? 0) > 0) {
+      setPushFeedback(`Terkirim ke ${result.sent} dari ${result.total} perangkat!`);
+    } else {
+      setPushFeedback(`Gagal ke semua perangkat: ${result.lastError || 'Cek VAPID key'}`);
     }
   };
 
@@ -958,7 +980,7 @@ export default function JSSMabarApp() {
         />
 
         <main className="max-w-6xl mx-auto px-4 pt-6 space-y-6">
-          {/* BAR AKTIVASI WEB PUSH NOTIFICATION HP */}
+                    {/* BAR AKTIVASI WEB PUSH NOTIFICATION HP */}
           <div className="px-4 py-3 rounded-2xl bg-[#070709]/90 backdrop-blur-sm border border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start sm:items-center gap-2.5">
               {pushEnabled ? (
@@ -976,22 +998,36 @@ export default function JSSMabarApp() {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={handleEnableDevicePush}
-              disabled={pushLoading}
-              className={`px-3.5 py-2 rounded-xl text-xs font-black transition cursor-pointer shrink-0 ${
-                pushEnabled
-                  ? 'bg-zinc-900 text-[#F5B82E] border border-[#F5B82E]/40 hover:bg-zinc-800'
-                  : 'bg-[#F5B82E] text-black hover:bg-[#e5a820]'
-              } disabled:opacity-50`}
-            >
-              {pushLoading
-                ? 'Memproses...'
-                : pushEnabled
-                ? 'Perbarui Izin Notif HP'
-                : 'Aktifkan Notif HP'}
-            </button>
+            {/* ⬇️ GANTI TOMBOL LAMA DENGAN BLOK INI ⬇️ */}
+            <div className="flex items-center gap-2 shrink-0">
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={handleTestDevicePush}
+                  disabled={pushLoading}
+                  className="px-3 py-2 rounded-xl text-xs font-bold bg-zinc-900 text-zinc-200 border border-zinc-700 hover:border-[#F5B82E] transition cursor-pointer disabled:opacity-50"
+                >
+                  Tes Kirim
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={handleEnableDevicePush}
+                disabled={pushLoading}
+                className={`px-3.5 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
+                  pushEnabled
+                    ? 'bg-zinc-900 text-[#F5B82E] border border-[#F5B82E]/40 hover:bg-zinc-800'
+                    : 'bg-[#F5B82E] text-black hover:bg-[#e5a820]'
+                } disabled:opacity-50`}
+              >
+                {pushLoading
+                  ? 'Memproses...'
+                  : pushEnabled
+                  ? 'Perbarui Izin Notif HP'
+                  : 'Aktifkan Notif HP'}
+              </button>
+            </div>
           </div>
 
           <SessionBar

@@ -16,12 +16,12 @@ export async function POST(req: NextRequest) {
     const subject = process.env.VAPID_SUBJECT || 'mailto:admin@jss.id';
 
     if (!publicKey || !privateKey) {
-      return NextResponse.json({ error: 'VAPID keys belum diatur.' }, { status: 500 });
+      return NextResponse.json({ error: 'VAPID keys belum diatur di server.' }, { status: 500 });
     }
 
     const supabase = getSupabaseAdmin();
     if (!supabase) {
-      return NextResponse.json({ error: 'Konfigurasi Supabase belum lengkap.' }, { status: 500 });
+      return NextResponse.json({ error: 'Konfigurasi Supabase server belum lengkap.' }, { status: 500 });
     }
 
     const authHeader = req.headers.get('authorization');
@@ -59,6 +59,8 @@ export async function POST(req: NextRequest) {
 
     const staleIds: string[] = [];
     let sent = 0;
+    let failed = 0;
+    let lastError = '';
 
     await Promise.all(
       (subs || []).map(async (sub) => {
@@ -72,10 +74,18 @@ export async function POST(req: NextRequest) {
           );
           sent += 1;
         } catch (err: unknown) {
+          failed += 1;
           const statusCode =
             typeof err === 'object' && err !== null && 'statusCode' in err
               ? Number((err as { statusCode?: number }).statusCode)
               : 0;
+          const errMsg =
+            typeof err === 'object' && err !== null && 'body' in err
+              ? String((err as { body?: string }).body)
+              : err instanceof Error
+              ? err.message
+              : String(statusCode || 'Push error');
+          lastError = errMsg;
           if (statusCode === 404 || statusCode === 410) {
             staleIds.push(sub.id);
           }
@@ -87,8 +97,18 @@ export async function POST(req: NextRequest) {
       await supabase.from('push_subscriptions').delete().in('id', staleIds);
     }
 
-    return NextResponse.json({ ok: true, sent, cleaned: staleIds.length });
-  } catch {
-    return NextResponse.json({ error: 'Gagal mengirim push notification.' }, { status: 500 });
+    return NextResponse.json({
+      ok: true,
+      total: (subs || []).length,
+      sent,
+      failed,
+      cleaned: staleIds.length,
+      lastError: lastError || undefined,
+    });
+  } catch (err: unknown) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Gagal mengirim push notification.' },
+      { status: 500 }
+    );
   }
 }
