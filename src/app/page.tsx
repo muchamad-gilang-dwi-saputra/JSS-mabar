@@ -2,13 +2,18 @@
 
 import React, { useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react';
 import Image from 'next/image';
-import { Calendar, Clock } from 'lucide-react';
+import { Calendar, Clock, Bell, BellRing } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import {
   sortByPriority,
   generateSpinMatch,
   detectCategoryFromTeams,
 } from '@/lib/rolling';
+import {
+  isDevicePushEnabled,
+  subscribeDevicePush,
+  sendBroadcastPush,
+} from '@/lib/pushClient';
 import { Player, MatchCategory, Session, Match, SpinResult } from '@/types/mabar';
 import { Shuttlecock3D } from '@/components/Shuttlecock3D';
 import { SplashScreen } from '@/components/SplashScreen';
@@ -52,6 +57,10 @@ export default function JSSMabarApp() {
   const currentSessionIdRef = useRef<string | null>(null);
   const lastNotifiedKeyRef = useRef<string>('');
   const notifSeqRef = useRef<number>(0);
+
+  const [pushEnabled, setPushEnabled] = useState<boolean>(false);
+  const [pushLoading, setPushLoading] = useState<boolean>(false);
+  const [pushFeedback, setPushFeedback] = useState<string>('');
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -106,7 +115,6 @@ export default function JSSMabarApp() {
             match: notif.match,
           };
 
-    console.log('[NOTIF]', finalNotif.type, finalNotif.key);
     setActiveNotification(finalNotif);
   }, []);
 
@@ -116,9 +124,36 @@ export default function JSSMabarApp() {
 
   useEffect(() => {
     queueMicrotask(() => {
-      setSelectedDate(new Date().toLocaleDateString('en-CA'));
+      const params = new URLSearchParams(window.location.search);
+      const dateParam = params.get('date');
+      if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
+        setSelectedDate(dateParam);
+      } else {
+        setSelectedDate(new Date().toLocaleDateString('en-CA'));
+      }
     });
   }, []);
+
+  useEffect(() => {
+    if (!isClient) return;
+    isDevicePushEnabled()
+      .then((enabled) => setPushEnabled(enabled))
+      .catch(() => {});
+  }, [isClient]);
+
+  const handleEnableDevicePush = async () => {
+    setPushLoading(true);
+    setPushFeedback('');
+    try {
+      await subscribeDevicePush();
+      setPushEnabled(true);
+      setPushFeedback('Notifikasi HP aktif! Info jadwal & giliran main akan masuk ke layar HP.');
+    } catch (err: unknown) {
+      setPushFeedback(err instanceof Error ? err.message : 'Gagal mengaktifkan notifikasi HP.');
+    } finally {
+      setPushLoading(false);
+    }
+  };
 
   useEffect(() => {
     const introTimer = setTimeout(() => {
@@ -356,6 +391,13 @@ export default function JSSMabarApp() {
       isUpdate: false,
     });
 
+    void sendBroadcastPush({
+      title: 'Jadwal Mabar JSS Baru',
+      body: `${created.title || `Mabar JSS ${created.play_date}`} (${created.play_date})`,
+      url: `/?date=${created.play_date}`,
+      tag: `schedule-${created.id}`,
+    });
+
     if (copyFromLatest && sessions.length > 0) {
       const latestSession = sessions[0];
       const { data: prevPlayers } = await supabase
@@ -436,6 +478,15 @@ export default function JSSMabarApp() {
         type: 'SCHEDULE',
         session: lastSavedSession,
         isUpdate: lastWasUpdate,
+      });
+
+      void sendBroadcastPush({
+        title: lastWasUpdate ? 'Jadwal Mabar JSS Diperbarui' : 'Jadwal Mabar JSS Baru',
+        body: `${lastSavedSession.title || `Mabar JSS ${lastSavedSession.play_date}`} (${
+          lastSavedSession.play_date
+        })`,
+        url: `/?date=${lastSavedSession.play_date}`,
+        tag: `schedule-${lastSavedSession.id}`,
       });
     }
   };
@@ -634,6 +685,15 @@ export default function JSSMabarApp() {
       match: insertedMatch as Match,
     });
 
+    const teamAStr = spinResult.teamA.map((p) => p.name).join(' & ');
+    const teamBStr = spinResult.teamB.map((p) => p.name).join(' & ');
+    void sendBroadcastPush({
+      title: `Giliran Main · Lapangan ${selectedCourt}`,
+      body: `Partai #${nextMatchNum}: ${teamAStr} VS ${teamBStr}`,
+      url: `/?date=${selectedDate}`,
+      tag: `match-${insertedMatch.id}`,
+    });
+
     const selectedIds = [...spinResult.teamA, ...spinResult.teamB].map((p) => p.id);
     await supabase.from('players').update({ status: 'PLAYING' }).in('id', selectedIds);
 
@@ -672,6 +732,15 @@ export default function JSSMabarApp() {
       match: insertedMatch as Match,
     });
 
+    const teamAStr = spinResult.teamA.map((p) => p.name).join(' & ');
+    const teamBStr = spinResult.teamB.map((p) => p.name).join(' & ');
+    void sendBroadcastPush({
+      title: `Masuk Antrean · Partai #${nextMatchNum}`,
+      body: `${teamAStr} VS ${teamBStr}`,
+      url: `/?date=${selectedDate}`,
+      tag: `queue-${insertedMatch.id}`,
+    });
+
     resetFormSelection();
     fetchSessionData(selectedDate);
   };
@@ -706,6 +775,15 @@ export default function JSSMabarApp() {
       pushNotification({
         type: 'PLAYING',
         match: updatedMatch as Match,
+      });
+
+      const teamAStr = match.team_a.map((p) => p.name).join(' & ');
+      const teamBStr = match.team_b.map((p) => p.name).join(' & ');
+      void sendBroadcastPush({
+        title: `Giliran Main · Lapangan ${targetCourt}`,
+        body: `Partai #${match.match_number}: ${teamAStr} VS ${teamBStr}`,
+        url: `/?date=${selectedDate}`,
+        tag: `match-${match.id}`,
       });
     }
 
@@ -755,6 +833,18 @@ export default function JSSMabarApp() {
       pushNotification({
         type: notifType,
         match: updatedMatch as Match,
+      });
+
+      const teamAStr = payload.team_a.map((p) => p.name).join(' & ');
+      const teamBStr = payload.team_b.map((p) => p.name).join(' & ');
+      void sendBroadcastPush({
+        title:
+          notifType === 'QUEUED'
+            ? `Update Antrean · Partai #${payload.match_number}`
+            : `Update Lapangan ${payload.court_number ?? 1} · Partai #${payload.match_number}`,
+        body: `${teamAStr} VS ${teamBStr}`,
+        url: `/?date=${selectedDate}`,
+        tag: `match-${updatedMatch.id}`,
       });
     }
 
@@ -868,6 +958,42 @@ export default function JSSMabarApp() {
         />
 
         <main className="max-w-6xl mx-auto px-4 pt-6 space-y-6">
+          {/* BAR AKTIVASI WEB PUSH NOTIFICATION HP */}
+          <div className="px-4 py-3 rounded-2xl bg-[#070709]/90 backdrop-blur-sm border border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start sm:items-center gap-2.5">
+              {pushEnabled ? (
+                <BellRing className="w-4 h-4 text-[#F5B82E] shrink-0 mt-0.5 sm:mt-0" />
+              ) : (
+                <Bell className="w-4 h-4 text-zinc-400 shrink-0 mt-0.5 sm:mt-0" />
+              )}
+              <div className="text-xs">
+                <p className="font-bold text-white">
+                  {pushEnabled
+                    ? 'Notifikasi Layar HP Aktif'
+                    : 'Aktifkan Notifikasi Jadwal & Giliran Main di HP'}
+                </p>
+                {pushFeedback && <p className="text-[11px] text-[#F5B82E] mt-0.5">{pushFeedback}</p>}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleEnableDevicePush}
+              disabled={pushLoading}
+              className={`px-3.5 py-2 rounded-xl text-xs font-black transition cursor-pointer shrink-0 ${
+                pushEnabled
+                  ? 'bg-zinc-900 text-[#F5B82E] border border-[#F5B82E]/40 hover:bg-zinc-800'
+                  : 'bg-[#F5B82E] text-black hover:bg-[#e5a820]'
+              } disabled:opacity-50`}
+            >
+              {pushLoading
+                ? 'Memproses...'
+                : pushEnabled
+                ? 'Perbarui Izin Notif HP'
+                : 'Aktifkan Notif HP'}
+            </button>
+          </div>
+
           <SessionBar
             selectedDate={selectedDate}
             onDateChange={setSelectedDate}
