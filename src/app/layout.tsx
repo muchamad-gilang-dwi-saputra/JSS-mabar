@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from 'next';
-import { BadmintonRunner } from '@/components/BadmintonRunner';
 import './globals.css';
 
 export const viewport: Viewport = {
@@ -29,10 +28,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="id" className="dark">
-      <body className="bg-[#000000] text-white antialiased">
-        {children}
-        <BadmintonRunner />
-      </body>
+      <body className="bg-[#000000] text-white antialiased">{children}</body>
     </html>
   );
 }
