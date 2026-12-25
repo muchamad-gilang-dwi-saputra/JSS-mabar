@@ -8,7 +8,8 @@ import {
   ArrowLeftRight,
   RotateCcw,
   Trophy,
-  Sparkles,
+  Minus,
+  Plus,
 } from 'lucide-react';
 
 interface PlayerLike {
@@ -16,9 +17,16 @@ interface PlayerLike {
   name: string;
 }
 
+interface SetHistoryItem {
+  set: number;
+  a: number;
+  b: number;
+}
+
 interface MatchLike {
   id: string;
   match_number: number;
+  category?: string | null;
   court_number?: number | null;
   team_a: PlayerLike[];
   team_b: PlayerLike[];
@@ -27,6 +35,7 @@ interface MatchLike {
   set_number?: number | null;
   sets_a?: number | null;
   sets_b?: number | null;
+  set_history?: SetHistoryItem[] | null;
 }
 
 interface LiveScoreLandscapeProps {
@@ -120,18 +129,26 @@ export function LiveScoreLandscape({
         }
       : undefined;
 
+  const teamALabel = currentMatch?.team_a.map((p) => p.name).join(' & ') || 'Tim A';
+  const teamBLabel = currentMatch?.team_b.map((p) => p.name).join(' & ') || 'Tim B';
+  const setNum = currentMatch?.set_number ?? 1;
+  const setsA = currentMatch?.sets_a ?? 0;
+  const setsB = currentMatch?.sets_b ?? 0;
+  const history = Array.isArray(currentMatch?.set_history)
+    ? currentMatch.set_history
+    : [];
+
   return (
     <>
-      {/* Bubble control bar di mode normal */}
-      <div className="flex items-center justify-between gap-2 rounded-full border border-yellow-400/25 bg-gradient-to-r from-[#141927]/95 via-[#182033]/95 to-[#141927]/95 px-4 py-2.5 mb-3 shadow-[0_10px_30px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-xl">
-        <span className="text-xs font-black text-[#FDE047] flex items-center gap-2 tracking-wide">
+      <div className="flex items-center justify-between gap-2 rounded-2xl border border-slate-700/70 bg-[#0B0F18] px-4 py-2.5 mb-3">
+        <span className="text-xs font-black text-[#FACC15] flex items-center gap-2">
           <RotateCw className="w-4 h-4 shrink-0" />
           Mode Papan Skor
         </span>
         <button
           type="button"
           onClick={toggleLandscape}
-          className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-b from-[#FEF08A] via-[#FACC15] to-[#CA8A04] px-4 py-1.5 text-xs font-black text-slate-950 shadow-[0_6px_18px_rgba(250,204,21,0.35),inset_0_1px_0_rgba(255,255,255,0.65)] active:scale-95 transition cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-full bg-[#FACC15] hover:bg-[#FDE047] px-4 py-1.5 text-xs font-black text-slate-950 transition cursor-pointer"
         >
           {rotated ? (
             <>
@@ -149,162 +166,217 @@ export function LiveScoreLandscape({
 
       {children}
 
-      {/* Overlay 3D & Bubble Landscape */}
       {rotated && (
         <div
           style={stageStyle}
-          className="relative bg-[#07090F] text-white p-3 sm:p-4 flex flex-col gap-3 select-none overflow-hidden"
+          className="bg-[#06080D] text-white p-2.5 sm:p-3.5 flex flex-col gap-2.5 select-none overflow-hidden"
         >
-          {/* Ambient glow 3D */}
-          <div className="pointer-events-none absolute -top-24 -left-24 h-72 w-72 rounded-full bg-yellow-400/15 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-24 -right-24 h-72 w-72 rounded-full bg-emerald-400/15 blur-3xl" />
+          <div className="flex-1 min-h-0 rounded-[26px] border border-white/10 bg-[#0B0E14] p-3 sm:p-4 flex flex-col gap-3">
+            {/* Header bar */}
+            <div className="flex items-center justify-between gap-2 shrink-0 flex-wrap">
+              <div className="flex items-center gap-2 overflow-x-auto">
+                {activeMatches.map((m, idx) => {
+                  const active = currentMatch?.id === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setSelectedIdx(idx)}
+                      className={`px-3 py-1 rounded-full text-xs font-extrabold whitespace-nowrap border transition cursor-pointer ${
+                        active
+                          ? 'bg-rose-950/80 border-rose-500/50 text-rose-200'
+                          : 'bg-[#151922] border-white/10 text-slate-300'
+                      }`}
+                    >
+                      {active ? '● ' : ''}LIVE · LAP. {m.court_number ?? idx + 1}
+                    </button>
+                  );
+                })}
+                {currentMatch && (
+                  <span className="px-3 py-1 rounded-full text-xs font-semibold bg-[#151922] border border-white/10 text-slate-300 whitespace-nowrap">
+                    Partai #{currentMatch.match_number}
+                    {currentMatch.category ? ` · ${currentMatch.category}` : ''}
+                  </span>
+                )}
+              </div>
 
-          {/* Top bubble bar */}
-          <div className="relative z-10 flex items-center justify-between gap-2 shrink-0 rounded-full border border-white/10 bg-[#121826]/85 px-3 py-1.5 backdrop-blur-xl shadow-[0_10px_28px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.1)]">
-            <div className="flex items-center gap-1.5 overflow-x-auto">
-              {activeMatches.map((m, idx) => (
+              <div className="flex items-center gap-2 shrink-0">
+                {isAdmin && currentMatch && (
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={() => void handleMatchAction('swap', onSwapSides)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-sky-950/70 border border-sky-400/40 text-sky-200 hover:bg-sky-900/70 transition cursor-pointer"
+                  >
+                    <ArrowLeftRight className="w-3.5 h-3.5" />
+                    Tukar Sisi Lapangan
+                  </button>
+                )}
+
+                {currentMatch && (
+                  <div className="px-3 py-1 rounded-full text-xs font-extrabold bg-[#151922] border border-white/15 text-slate-100">
+                    <span className="text-[#FACC15]">SET {setNum}</span>{' '}
+                    <span className="text-slate-400">
+                      ({teamALabel}:{' '}
+                      <span className="text-rose-400">{setsA}</span> - {teamBLabel}:{' '}
+                      <span className="text-sky-400">{setsB}</span>)
+                    </span>
+                  </div>
+                )}
+
                 <button
-                  key={m.id}
                   type="button"
-                  onClick={() => setSelectedIdx(idx)}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-black whitespace-nowrap transition cursor-pointer ${
-                    currentMatch?.id === m.id
-                      ? 'bg-gradient-to-b from-[#FEF08A] to-[#EAB308] text-slate-950 shadow-[0_4px_14px_rgba(250,204,21,0.35)]'
-                      : 'bg-white/5 text-slate-200 border border-white/10 hover:bg-white/10'
-                  }`}
+                  onClick={toggleLandscape}
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-black bg-[#FACC15] text-slate-950 cursor-pointer"
                 >
-                  Lap. {m.court_number ?? idx + 1} · #{m.match_number}
+                  <Minimize2 className="w-3.5 h-3.5" />
+                  Portrait
                 </button>
-              ))}
+              </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
-              {currentMatch && (
-                <div className="px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-xs font-black text-emerald-200 flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-[#FACC15]" />
-                  Set {currentMatch.set_number ?? 1} ({currentMatch.sets_a ?? 0} -{' '}
-                  {currentMatch.sets_b ?? 0})
+            {/* 2 Kartu Skor Merah & Biru dengan Angka Ekstra Besar */}
+            {currentMatch ? (
+              <div className="flex-1 min-h-0 grid grid-cols-2 gap-3 sm:gap-4">
+                {/* Tim A - Merah */}
+                <div className="rounded-[22px] border border-rose-500/55 bg-gradient-to-b from-[#2A1015] via-[#140B10] to-[#0B0C11] px-4 py-3 flex flex-col items-center justify-between min-h-0">
+                  <div className="flex flex-col items-center gap-1 shrink-0">
+                    <span className="px-3 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider bg-rose-950/90 border border-rose-500/40 text-rose-300">
+                      {teamALabel} · {setsA} SET
+                    </span>
+                    <span className="text-lg sm:text-2xl font-black text-white text-center leading-tight">
+                      {teamALabel}
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={!isAdmin}
+                    onClick={() => handleScore('A', 1)}
+                    className="flex-1 w-full flex items-center justify-center cursor-pointer disabled:cursor-default"
+                  >
+                    <span className="text-[clamp(6rem,26vw,13.5rem)] font-black text-[#FF2A2A] leading-none tabular-nums tracking-tight">
+                      {currentMatch.score_a ?? 0}
+                    </span>
+                  </button>
+
+                  {isAdmin && (
+                    <div className="flex items-center justify-center gap-3 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleScore('A', -1)}
+                        aria-label="Kurangi skor Tim A"
+                        className="w-12 h-11 rounded-full bg-[#1C212B] hover:bg-[#262D3B] border border-white/15 flex items-center justify-center text-white transition cursor-pointer"
+                      >
+                        <Minus className="w-5 h-5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleScore('A', 1)}
+                        aria-label="Tambah skor Tim A"
+                        className="w-16 h-11 rounded-full bg-gradient-to-b from-[#FF4D6D] to-[#E11D48] hover:brightness-110 shadow-[0_6px_20px_rgba(225,29,72,0.45)] flex items-center justify-center text-white transition cursor-pointer"
+                      >
+                        <Plus className="w-5 h-5 stroke-[2.75]" />
+                      </button>
+                    </div>
+                  )}
                 </div>
-              )}
 
-              <button
-                type="button"
-                onClick={toggleLandscape}
-                className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-b from-[#FEF08A] to-[#EAB308] px-3.5 py-1.5 text-xs font-black text-slate-950 shadow-[0_6px_16px_rgba(250,204,21,0.3)] active:scale-95 transition cursor-pointer"
-              >
-                <Minimize2 className="w-3.5 h-3.5" />
-                Portrait
-              </button>
-            </div>
+                {/* Tim B - Biru */}
+                <div className="rounded-[22px] border border-sky-500/55 bg-gradient-to-b from-[#0E1E36] via-[#0A1220] to-[#0B0C11] px-4 py-3 flex flex-col items-center justify-between min-h-0">
+                  <div className="flex flex-col items-center gap-1 shrink-0">
+                    <span className="px-3 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider bg-sky-950/90 border border-sky-500/40 text-sky-300">
+                      {teamBLabel} · {setsB} SET
+                    </span>
+                    <span className="text-lg sm:text-2xl font-black text-white text-center leading-tight">
+                      {teamBLabel}
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={!isAdmin}
+                    onClick={() => handleScore('B', 1)}
+                    className="flex-1 w-full flex items-center justify-center cursor-pointer disabled:cursor-default"
+                  >
+                    <span className="text-[clamp(6rem,26vw,13.5rem)] font-black text-[#2979FF] leading-none tabular-nums tracking-tight">
+                      {currentMatch.score_b ?? 0}
+                    </span>
+                  </button>
+
+                  {isAdmin && (
+                    <div className="flex items-center justify-center gap-3 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleScore('B', -1)}
+                        aria-label="Kurangi skor Tim B"
+                        className="w-12 h-11 rounded-full bg-[#1C212B] hover:bg-[#262D3B] border border-white/15 flex items-center justify-center text-white transition cursor-pointer"
+                      >
+                        <Minus className="w-5 h-5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleScore('B', 1)}
+                        aria-label="Tambah skor Tim B"
+                        className="w-16 h-11 rounded-full bg-gradient-to-b from-[#3B82F6] to-[#1D4ED8] hover:brightness-110 shadow-[0_6px_20px_rgba(37,99,235,0.45)] flex items-center justify-center text-white transition cursor-pointer"
+                      >
+                        <Plus className="w-5 h-5 stroke-[2.75]" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="flex-1 rounded-[22px] border border-white/10 bg-[#12161F] flex items-center justify-center text-sm font-bold text-slate-300">
+                Tidak ada pertandingan aktif di lapangan.
+              </div>
+            )}
+
+            {/* Footer aksi & riwayat set */}
+            {isAdmin && currentMatch && (
+              <div className="flex flex-col gap-1.5 shrink-0 pt-1 border-t border-white/10">
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={() => void handleMatchAction('reset', onResetMatchScore)}
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#151922] hover:bg-[#1E2430] border border-white/15 px-4 py-2 text-xs font-extrabold text-slate-100 transition cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Reset Skor Set Ini
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={() => void handleMatchAction('finish', onFinishSet)}
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#FACC15] hover:bg-[#FDE047] shadow-[0_6px_24px_rgba(250,204,21,0.3)] px-4 py-2 text-xs font-black text-slate-950 transition cursor-pointer"
+                  >
+                    <Trophy className="w-3.5 h-3.5" />
+                    Simpan &amp; Lanjut Set {setNum + 1}
+                  </button>
+                </div>
+
+                {history.length > 0 && (
+                  <div className="flex items-center gap-2 overflow-x-auto">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 shrink-0">
+                      Riwayat Set
+                    </span>
+                    {history.map((h) => (
+                      <span
+                        key={h.set}
+                        className="px-2.5 py-0.5 rounded-lg bg-[#151922] border border-white/10 text-[11px] font-bold text-slate-200 whitespace-nowrap"
+                      >
+                        Set {h.set}:{' '}
+                        <span className="text-rose-400">{h.a}</span> -{' '}
+                        <span className="text-sky-400">{h.b}</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
-
-          {/* 2 Kartu Skor 3D Bubble Berdampingan */}
-          {currentMatch ? (
-            <div className="relative z-10 flex-1 min-h-0 grid grid-cols-2 gap-3 sm:gap-4">
-              {/* Tim A */}
-              <div className="relative rounded-[2rem] border border-yellow-400/25 bg-gradient-to-b from-[#1B2336]/95 via-[#121826]/95 to-[#0B0F19]/95 shadow-[0_20px_45px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.14)] flex flex-col items-center justify-between p-4 overflow-hidden">
-                <div className="pointer-events-none absolute inset-x-8 top-0 h-24 bg-gradient-to-b from-yellow-300/15 to-transparent blur-2xl" />
-
-                <button
-                  type="button"
-                  disabled={!isAdmin}
-                  onClick={() => handleScore('A', 1)}
-                  className="relative z-10 w-full flex-1 flex flex-col items-center justify-center gap-2 active:scale-[0.98] transition cursor-pointer disabled:cursor-default"
-                >
-                  <span className="rounded-full border border-white/10 bg-white/5 px-4 py-1 text-base sm:text-xl font-extrabold text-slate-100 text-center leading-tight break-words shadow-inner">
-                    {currentMatch.team_a.map((p) => p.name).join(' & ')}
-                  </span>
-                  <span className="text-[clamp(4.5rem,18vw,9.5rem)] font-black bg-gradient-to-b from-[#FEF9C3] via-[#FACC15] to-[#CA8A04] bg-clip-text text-transparent leading-none tabular-nums drop-shadow-[0_10px_24px_rgba(250,204,21,0.28)]">
-                    {currentMatch.score_a ?? 0}
-                  </span>
-                </button>
-
-                {isAdmin && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleScore('A', -1);
-                    }}
-                    className="relative z-10 self-start rounded-full border border-white/15 bg-[#1E2638]/90 hover:bg-[#29344D] px-4 py-2 text-xs font-black text-slate-200 shadow-[0_6px_16px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.12)] active:scale-95 transition cursor-pointer"
-                  >
-                    -1
-                  </button>
-                )}
-              </div>
-
-              {/* Tim B */}
-              <div className="relative rounded-[2rem] border border-emerald-400/25 bg-gradient-to-b from-[#17272B]/95 via-[#101B22]/95 to-[#0A1016]/95 shadow-[0_20px_45px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.14)] flex flex-col items-center justify-between p-4 overflow-hidden">
-                <div className="pointer-events-none absolute inset-x-8 top-0 h-24 bg-gradient-to-b from-emerald-300/15 to-transparent blur-2xl" />
-
-                <button
-                  type="button"
-                  disabled={!isAdmin}
-                  onClick={() => handleScore('B', 1)}
-                  className="relative z-10 w-full flex-1 flex flex-col items-center justify-center gap-2 active:scale-[0.98] transition cursor-pointer disabled:cursor-default"
-                >
-                  <span className="rounded-full border border-white/10 bg-white/5 px-4 py-1 text-base sm:text-xl font-extrabold text-slate-100 text-center leading-tight break-words shadow-inner">
-                    {currentMatch.team_b.map((p) => p.name).join(' & ')}
-                  </span>
-                  <span className="text-[clamp(4.5rem,18vw,9.5rem)] font-black bg-gradient-to-b from-[#FEF9C3] via-[#FACC15] to-[#CA8A04] bg-clip-text text-transparent leading-none tabular-nums drop-shadow-[0_10px_24px_rgba(250,204,21,0.28)]">
-                    {currentMatch.score_b ?? 0}
-                  </span>
-                </button>
-
-                {isAdmin && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleScore('B', -1);
-                    }}
-                    className="relative z-10 self-start rounded-full border border-white/15 bg-[#1B2B31]/90 hover:bg-[#253B43] px-4 py-2 text-xs font-black text-slate-200 shadow-[0_6px_16px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.12)] active:scale-95 transition cursor-pointer"
-                  >
-                    -1
-                  </button>
-                )}
-              </div>
-            </div>
-          ) : (
-            <div className="relative z-10 flex-1 rounded-[2rem] border border-white/10 bg-[#121826]/85 flex items-center justify-center text-sm font-bold text-slate-300 backdrop-blur-xl">
-              Tidak ada pertandingan aktif di lapangan.
-            </div>
-          )}
-
-          {/* Bar bawah aksi admin (3D Bubble) */}
-          {isAdmin && currentMatch && (
-            <div className="relative z-10 grid grid-cols-3 gap-2.5 shrink-0">
-              <button
-                type="button"
-                disabled={busyAction !== null}
-                onClick={() => void handleMatchAction('swap', onSwapSides)}
-                className="inline-flex items-center justify-center gap-1.5 rounded-full border border-white/15 bg-gradient-to-b from-[#1E273B] to-[#121826] py-2.5 px-4 text-xs font-black text-slate-100 shadow-[0_8px_20px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.14)] active:scale-95 disabled:opacity-50 transition cursor-pointer"
-              >
-                <ArrowLeftRight className="w-4 h-4 shrink-0 text-[#FACC15]" />
-                Tukar Sisi
-              </button>
-
-              <button
-                type="button"
-                disabled={busyAction !== null}
-                onClick={() => void handleMatchAction('reset', onResetMatchScore)}
-                className="inline-flex items-center justify-center gap-1.5 rounded-full border border-amber-400/30 bg-gradient-to-b from-[#2C2414] to-[#18130B] py-2.5 px-4 text-xs font-black text-amber-200 shadow-[0_8px_20px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(254,240,138,0.16)] active:scale-95 disabled:opacity-50 transition cursor-pointer"
-              >
-                <RotateCcw className="w-4 h-4 shrink-0" />
-                Reset Skor
-              </button>
-
-              <button
-                type="button"
-                disabled={busyAction !== null}
-                onClick={() => void handleMatchAction('finish', onFinishSet)}
-                className="inline-flex items-center justify-center gap-1.5 rounded-full bg-gradient-to-b from-[#34D399] via-[#10B981] to-[#059669] py-2.5 px-4 text-xs font-black text-slate-950 shadow-[0_8px_22px_rgba(16,185,129,0.35),inset_0_1px_0_rgba(255,255,255,0.5)] active:scale-95 disabled:opacity-50 transition cursor-pointer"
-              >
-                <Trophy className="w-4 h-4 shrink-0" />
-                Selesai Set
-              </button>
-            </div>
-          )}
         </div>
       )}
     </>
