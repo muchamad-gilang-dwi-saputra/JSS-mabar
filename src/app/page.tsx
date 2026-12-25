@@ -1677,8 +1677,15 @@ export default function JSSMabarApp() {
                 </p>
               )}
             </div>
-          ) : isAdmin && effectiveMainTab === "LIVE_SCORE" ? (
-            <LiveScoreLandscape>
+                              ) : isAdmin && effectiveMainTab === "LIVE_SCORE" ? (
+            <LiveScoreLandscape
+              activeMatches={activeMatches}
+              isAdmin={isAdmin}
+              onUpdateScore={handleUpdateScore}
+              onFinishSet={handleFinishSet}
+              onResetMatchScore={handleResetMatchScore}
+              onSwapSides={handleSwapSides}
+            >
               <LiveScoreBoard
                 activeMatches={activeMatches}
                 isAdmin={isAdmin}
