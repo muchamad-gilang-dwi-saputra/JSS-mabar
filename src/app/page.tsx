@@ -54,6 +54,7 @@ import { PlayerRoster, EditablePlayerPayload } from "@/components/PlayerRoster";
 import { PaymentPanel } from "@/components/PaymentPanel";
 import { LoginModal } from "@/components/LoginModal";
 import { ScheduleModal } from "@/components/ScheduleModal";
+import { LiveScoreLandscape } from "@/components/LiveScoreLandscape";
 import {
   MatchNotificationBanner,
   ActiveNotification,
@@ -1677,14 +1678,16 @@ export default function JSSMabarApp() {
               )}
             </div>
           ) : isAdmin && effectiveMainTab === "LIVE_SCORE" ? (
-            <LiveScoreBoard
-              activeMatches={activeMatches}
-              isAdmin={isAdmin}
-              onUpdateScore={handleUpdateScore}
-              onFinishSet={handleFinishSet}
-              onResetMatchScore={handleResetMatchScore}
-              onSwapSides={handleSwapSides}
-            />
+            <LiveScoreLandscape>
+              <LiveScoreBoard
+                activeMatches={activeMatches}
+                isAdmin={isAdmin}
+                onUpdateScore={handleUpdateScore}
+                onFinishSet={handleFinishSet}
+                onResetMatchScore={handleResetMatchScore}
+                onSwapSides={handleSwapSides}
+              />
+            </LiveScoreLandscape>
           ) : effectiveMainTab === "PAYMENT" ? (
             <PaymentPanel
               selectedDate={selectedDate}
