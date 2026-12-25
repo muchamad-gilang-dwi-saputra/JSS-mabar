@@ -18,6 +18,7 @@ import {
   EyeOff,
   Archive,
   RotateCcw,
+  Trash2,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import {
@@ -669,7 +670,25 @@ export default function JSSMabarApp() {
   };
 
   const handleDeleteSession = async (sessionId: string) => {
-    await supabase.from("sessions").delete().eq("id", sessionId);
+    if (!isAdmin) return;
+    const confirmed = window.confirm(
+      "Hapus permanen jadwal ini beserta seluruh data pemain dan pertandingan di database?",
+    );
+    if (!confirmed) return;
+
+    setErrorMsg("");
+    await supabase.from("matches").delete().eq("session_id", sessionId);
+    await supabase.from("players").delete().eq("session_id", sessionId);
+    const { error } = await supabase
+      .from("sessions")
+      .delete()
+      .eq("id", sessionId);
+
+    if (error) {
+      setErrorMsg("Gagal menghapus jadwal dari database: " + error.message);
+      return;
+    }
+
     await fetchSessions();
     await fetchSessionData(selectedDate);
   };
@@ -1521,6 +1540,16 @@ export default function JSSMabarApp() {
                     </>
                   )}
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleDeleteSession(currentSession.id)}
+                  title="Hapus permanen sesi ini dari database"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-black bg-gradient-to-b from-rose-500/35 to-rose-800/35 hover:bg-rose-500 border border-rose-300/60 border-b-[3px] border-b-rose-950 text-rose-100 hover:text-white transition cursor-pointer whitespace-nowrap"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Hapus Sesi
+                </button>
               </div>
             </div>
           )}
@@ -1624,6 +1653,14 @@ export default function JSSMabarApp() {
                                 className="py-1.5 px-3 rounded-full bg-[#2E3752] hover:bg-[#3A4566] border border-slate-400/50 text-[11px] font-bold text-white transition cursor-pointer"
                               >
                                 {s.is_hidden ? "Show" : "Hide"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteSession(s.id)}
+                                title="Hapus permanen dari database"
+                                className="p-1.5 rounded-full bg-rose-500/25 hover:bg-rose-500 border border-rose-400/60 text-rose-200 hover:text-white transition cursor-pointer shrink-0"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
                               </button>
                             </div>
                           )}
