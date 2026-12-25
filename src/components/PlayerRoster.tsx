@@ -1,29 +1,28 @@
 'use client';
 
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
   Users,
   UserPlus,
-  PlayCircle,
-  PauseCircle,
-  Trash2,
   Pencil,
-  OctagonX,
-  RotateCcw,
+  Pause,
+  Play,
+  LogOut,
+  Trash2,
   X,
-  Plus,
-  Minus,
+  ArrowLeftRight,
 } from 'lucide-react';
+import { formatSkillLabel, type SkillLevel } from '@/lib/rolling';
 import { Player, getMatchBadge } from '@/types/mabar';
 
 export interface EditablePlayerPayload {
   id: string;
   name: string;
   gender: 'L' | 'P';
+  skill_level: SkillLevel;
   match_count: number;
   arrival_order: number;
-  status: 'STANDBY' | 'PLAYING' | 'REST' | 'OUT';
+  status: Player['status'];
   is_paid: boolean;
 }
 
@@ -37,6 +36,8 @@ interface PlayerRosterProps {
   onNewNameChange: (val: string) => void;
   newGender: 'L' | 'P';
   onNewGenderChange: (val: 'L' | 'P') => void;
+  newSkillLevel: SkillLevel;
+  onNewSkillLevelChange: (val: SkillLevel) => void;
   onAddPlayer: (e: React.FormEvent) => void;
   onToggleRest: (player: Player) => void;
   onToggleHome: (player: Player) => void;
@@ -54,256 +55,362 @@ export function PlayerRoster({
   onNewNameChange,
   newGender,
   onNewGenderChange,
+  newSkillLevel,
+  onNewSkillLevelChange,
   onAddPlayer,
   onToggleRest,
   onToggleHome,
   onUpdatePlayer,
   onDeletePlayer,
 }: PlayerRosterProps) {
-  const [editingPlayer, setEditingPlayer] = useState<EditablePlayerPayload | null>(null);
+  const [filterCount, setFilterCount] = useState<'ALL' | 0 | 1 | 2 | 3 | 4>('ALL');
+  const [editingPlayer, setEditingPlayer] = useState<Player | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editGender, setEditGender] = useState<'L' | 'P'>('L');
+  const [editSkill, setEditSkill] = useState<SkillLevel>('INTERMEDIATE');
+  const [editMatchCount, setEditMatchCount] = useState(0);
+  const [editArrival, setEditArrival] = useState(1);
+  const [editStatus, setEditStatus] = useState<Player['status']>('STANDBY');
+  const [editPaid, setEditPaid] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const openEditModal = (player: Player) => {
-    setEditingPlayer({
-      id: player.id,
-      name: player.name,
-      gender: player.gender,
-      match_count: player.match_count,
-      arrival_order: player.arrival_order,
-      status: player.status,
-      is_paid: Boolean(player.is_paid),
-    });
+  const openEditModal = (p: Player) => {
+    setEditingPlayer(p);
+    setEditName(p.name);
+    setEditGender(p.gender);
+    setEditSkill((p.skill_level as SkillLevel) ?? 'INTERMEDIATE');
+    setEditMatchCount(p.match_count);
+    setEditArrival(p.arrival_order);
+    setEditStatus(p.status);
+    setEditPaid(Boolean(p.is_paid));
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingPlayer || !editingPlayer.name.trim()) return;
+    if (!editingPlayer || !editName.trim()) return;
     setSaving(true);
     await onUpdatePlayer({
-      ...editingPlayer,
-      name: editingPlayer.name.trim(),
-      match_count: Math.max(0, Number(editingPlayer.match_count) || 0),
-      arrival_order: Math.max(1, Number(editingPlayer.arrival_order) || 1),
+      id: editingPlayer.id,
+      name: editName.trim(),
+      gender: editGender,
+      skill_level: editSkill,
+      match_count: Math.max(0, Number(editMatchCount) || 0),
+      arrival_order: Math.max(1, Number(editArrival) || 1),
+      status: editStatus,
+      is_paid: editPaid,
     });
     setSaving(false);
     setEditingPlayer(null);
   };
 
+  const filteredPlayers = sortedDisplayPlayers.filter((p) => {
+    if (filterCount === 'ALL') return true;
+    if (filterCount === 4) return p.match_count >= 4;
+    return p.match_count === filterCount;
+  });
+
+  const getSkillBubbleStyle = (skill?: SkillLevel | null) => {
+    if (skill === 'EXPERT') {
+      return 'bg-gradient-to-b from-rose-500/30 to-rose-700/20 text-rose-200 border-rose-400/50';
+    }
+    if (skill === 'BEGINNER') {
+      return 'bg-gradient-to-b from-emerald-500/25 to-emerald-700/15 text-emerald-200 border-emerald-400/45';
+    }
+    return 'bg-gradient-to-b from-amber-500/25 to-amber-700/15 text-amber-200 border-amber-400/45';
+  };
+
   return (
-    <div className="lg:col-span-5 p-6 rounded-3xl bg-[#08080A] border border-zinc-800 space-y-4 shadow-[0_15px_35px_rgba(0,0,0,0.85)]">
-      <div className="flex items-center justify-between">
-        <h2 className="font-black text-base flex items-center gap-2 text-white">
-          <Users className="w-5 h-5 text-[#F5B82E]" />
-          Daftar Member ({totalPlayers})
+    <aside className="lg:col-span-5 min-w-0 w-full p-4 sm:p-6 rounded-[32px] bg-gradient-to-b from-[#13151E] via-[#0B0C11] to-[#060608] border border-zinc-700/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_22px_50px_rgba(0,0,0,0.92)] space-y-4">
+      {/* Header */}
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-black text-base flex items-center gap-2.5 text-white">
+          <span className="w-8 h-8 rounded-full bg-gradient-to-b from-[#FDE047] to-[#D99B16] text-black flex items-center justify-center shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_4px_12px_rgba(245,184,46,0.35)]">
+            <Users className="w-4 h-4" />
+          </span>
+          <span>Daftar Member ({totalPlayers})</span>
         </h2>
-      </div>
 
-      <div className="flex flex-wrap gap-1.5 text-[11px]">
-        <span className="px-2 py-0.5 rounded-md bg-white text-black font-black">0x Belum</span>
-        <span className="px-2 py-0.5 rounded-md bg-[#FACC15]/20 text-[#FDE047] border border-[#FACC15] font-bold">
-          1x Main
-        </span>
-        <span className="px-2 py-0.5 rounded-md bg-sky-400/20 text-sky-300 border border-sky-400 font-bold">
-          2x Main
-        </span>
-        <span className="px-2 py-0.5 rounded-md bg-purple-400/20 text-purple-300 border border-purple-400 font-bold">
-          3x Main
-        </span>
-        <span className="px-2 py-0.5 rounded-md bg-rose-500/20 text-rose-300 border border-rose-400 font-bold">
-          4x+ Main
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-zinc-900/90 border border-zinc-700/80 text-[10px] font-extrabold text-zinc-300 shrink-0">
+          <ArrowLeftRight className="w-3 h-3 text-[#F5B82E]" />
+          Geser ↔ / ↕
         </span>
       </div>
 
+      {/* Filter Bubble Pills (Scroll Samping) */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5">
+        {(
+          [
+            {
+              id: 'ALL',
+              label: `Semua (${totalPlayers})`,
+              activeStyle: 'bg-white text-black border-white',
+            },
+            {
+              id: 0,
+              label: '0x Belum',
+              activeStyle: 'bg-white text-black border-white',
+            },
+            {
+              id: 1,
+              label: '1x Main',
+              activeStyle: 'bg-[#FACC15] text-black border-[#FDE047]',
+            },
+            {
+              id: 2,
+              label: '2x Main',
+              activeStyle: 'bg-sky-400 text-black border-sky-200',
+            },
+            {
+              id: 3,
+              label: '3x Main',
+              activeStyle: 'bg-purple-400 text-black border-purple-200',
+            },
+            {
+              id: 4,
+              label: '4x+ Main',
+              activeStyle: 'bg-rose-500 text-white border-rose-300',
+            },
+          ] as const
+        ).map((pill) => {
+          const isSelected = filterCount === pill.id;
+          return (
+            <button
+              key={String(pill.id)}
+              type="button"
+              onClick={() => setFilterCount(pill.id)}
+              className={`px-3 py-1 rounded-full text-[11px] font-black border whitespace-nowrap transition cursor-pointer shrink-0 shadow-sm ${
+                isSelected
+                  ? `${pill.activeStyle} shadow-[0_4px_12px_rgba(255,255,255,0.18)]`
+                  : 'bg-zinc-900/90 text-zinc-300 border-zinc-700/80 hover:border-zinc-500'
+              }`}
+            >
+              {pill.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Form Tambah Member (Admin) */}
       {isAdmin && (
-        <form onSubmit={onAddPlayer} className="flex gap-2">
+        <form
+          onSubmit={onAddPlayer}
+          className="flex items-center gap-2 overflow-x-auto pb-1"
+        >
           <input
             type="text"
             placeholder="Ketik nama member..."
             value={newName}
             onChange={(e) => onNewNameChange(e.target.value)}
-            className="flex-1 px-3.5 py-2.5 rounded-xl bg-[#000000] border border-zinc-700 text-base sm:text-sm font-semibold text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#F5B82E]"
+            className="min-w-[135px] flex-1 px-3.5 py-2.5 rounded-2xl bg-black/90 border border-zinc-700 shadow-inner text-base sm:text-xs font-bold text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#F5B82E]"
           />
           <select
             value={newGender}
             onChange={(e) => onNewGenderChange(e.target.value as 'L' | 'P')}
-            className="px-3 py-2.5 rounded-xl bg-[#000000] border border-zinc-700 text-base sm:text-sm font-black text-white"
+            className="px-2.5 py-2.5 rounded-2xl bg-black/90 border border-zinc-700 text-base sm:text-xs font-black text-white focus:outline-none focus:border-[#F5B82E] shrink-0"
           >
             <option value="L">L</option>
             <option value="P">P</option>
           </select>
+          <select
+            value={newSkillLevel}
+            onChange={(e) =>
+              onNewSkillLevelChange(e.target.value as SkillLevel)
+            }
+            className="px-2.5 py-2.5 rounded-2xl bg-black/90 border border-zinc-700 text-base sm:text-xs font-black text-[#FDE047] focus:outline-none focus:border-[#F5B82E] shrink-0"
+          >
+            <option value="BEGINNER">Beg</option>
+            <option value="INTERMEDIATE">Int</option>
+            <option value="EXPERT">Exp</option>
+          </select>
           <button
             type="submit"
-            className="px-3.5 py-2.5 rounded-xl bg-[#F5B82E] hover:bg-[#FACC15] text-black font-black transition cursor-pointer"
+            aria-label="Tambah member"
+            className="p-2.5 rounded-2xl bg-gradient-to-b from-[#FDE047] to-[#EAB308] hover:brightness-105 text-black font-black border-b-4 border-[#A16207] active:border-b-0 active:translate-y-[2px] transition cursor-pointer shrink-0 shadow-[0_6px_16px_rgba(245,184,46,0.3)]"
           >
             <UserPlus className="w-4 h-4" />
           </button>
         </form>
       )}
 
-      <div className="space-y-2.5 lg:max-h-[680px] lg:overflow-y-auto pr-1">
-        <AnimatePresence>
-          {sortedDisplayPlayers.map((player) => {
-            const badge = getMatchBadge(player.match_count);
-            const isPaid = Boolean(player.is_paid);
-            const isOut = player.status === 'OUT';
-            const queuedMatchNum = queuedPlayerMap.get(player.id);
-            const isCooldown =
-              player.status === 'STANDBY' &&
-              !queuedMatchNum &&
-              latestMatchNum > 0 &&
-              player.last_played_match === latestMatchNum;
+      {/* Kotak Daftar Member dengan Scrollbar Atas-Bawah (Kanan) & Kanan-Kiri (Bawah) */}
+      {filteredPlayers.length === 0 ? (
+        <p className="text-xs text-zinc-400 text-center py-8">
+          Tidak ada member pada kategori ini.
+        </p>
+      ) : (
+        <div className="w-full max-h-[540px] overflow-y-scroll overflow-x-scroll rounded-2xl border border-zinc-800/90 bg-black/50 p-2">
+          <div className="min-w-full w-max space-y-2.5">
+            {filteredPlayers.map((p) => {
+              const badge = getMatchBadge(p.match_count);
+              const queuedMatchNum = queuedPlayerMap.get(p.id);
+              const justPlayed =
+                latestMatchNum > 0 &&
+                p.last_played_match === latestMatchNum &&
+                p.status === 'STANDBY';
 
-            return (
-              <motion.div
-                layout
-                key={player.id}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                className={`p-3.5 rounded-2xl border flex items-center justify-between gap-2 transition ${
-                  player.status === 'PLAYING'
-                    ? 'bg-[#F5B82E]/15 border-[#F5B82E]'
-                    : isOut
-                    ? 'bg-zinc-950/60 border-rose-900/50 opacity-50'
-                    : queuedMatchNum
-                    ? 'bg-white/5 border-white/50'
-                    : player.status === 'REST'
-                    ? 'bg-[#030304] border-zinc-800/70 opacity-65'
-                    : 'bg-[#000000] border-zinc-800 hover:border-zinc-700'
-                }`}
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-7 h-7 rounded-lg bg-zinc-900 border border-zinc-700 text-xs font-black flex items-center justify-center shrink-0 text-white">
-                    #{player.arrival_order}
-                  </span>
-                  <div className="truncate">
-                    <p
-                      className={`font-extrabold text-sm truncate ${
-                        isOut ? 'line-through text-zinc-400' : 'text-white'
-                      }`}
-                    >
-                      {player.name}{' '}
-                      <span
-                        className={`text-[11px] font-black px-1.5 py-0.5 rounded ${
-                          player.gender === 'L' ? 'text-[#F5B82E]' : 'text-white'
-                        }`}
+              let statusText = 'Siap main';
+              let statusColor = 'text-zinc-300';
+              if (p.status === 'PLAYING') {
+                statusText = 'Sedang di Lapangan';
+                statusColor = 'text-emerald-300 font-extrabold';
+              } else if (queuedMatchNum) {
+                statusText = `Di Antrean #${queuedMatchNum}`;
+                statusColor = 'text-[#FDE047] font-extrabold';
+              } else if (p.status === 'REST') {
+                statusText = 'Istirahat';
+                statusColor = 'text-sky-300 font-bold';
+              } else if (p.status === 'OUT') {
+                statusText = 'Pulang';
+                statusColor = 'text-rose-400 font-bold';
+              } else if (justPlayed) {
+                statusText = 'Baru selesai main';
+                statusColor = 'text-amber-300 font-bold';
+              }
+
+              return (
+                <div
+                  key={p.id}
+                  className={`w-full p-3.5 rounded-[24px] border transition flex items-center justify-between gap-4 ${
+                    p.status === 'OUT'
+                      ? 'bg-zinc-950/60 border-zinc-800/70 opacity-60'
+                      : p.status === 'PLAYING'
+                      ? 'bg-gradient-to-r from-emerald-950/55 via-[#0E1816] to-[#0A0C10] border-emerald-400/50 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_8px_20px_rgba(16,185,129,0.12)]'
+                      : 'bg-gradient-to-b from-[#171923] to-[#0B0C10] border-zinc-700/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_8px_20px_rgba(0,0,0,0.75)]'
+                  }`}
+                >
+                  {/* Kiri: Nomor Urut 3D + Nama Lengkap Tanpa Terpotong */}
+                  <div className="flex items-center gap-3 shrink-0">
+                    <div className="w-10 h-10 rounded-2xl bg-gradient-to-b from-zinc-800 to-black border border-zinc-600/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_4px_10px_rgba(0,0,0,0.8)] flex items-center justify-center text-xs font-black text-white shrink-0">
+                      #{p.arrival_order}
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-1.5 whitespace-nowrap">
+                        <span className="font-black text-sm text-white">
+                          {p.name}
+                        </span>
+                        <span
+                          className={`text-xs font-black ${
+                            p.gender === 'P' ? 'text-pink-400' : 'text-[#F5B82E]'
+                          }`}
+                        >
+                          ({p.gender})
+                        </span>
+                      </div>
+
+                      <p
+                        className={`text-[11px] whitespace-nowrap ${statusColor}`}
                       >
-                        ({player.gender})
-                      </span>
-                    </p>
-                    <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                      <span
-                        className={`text-[11px] font-semibold ${
-                          isOut
-                            ? 'text-rose-400 font-bold'
-                            : queuedMatchNum
-                            ? 'text-[#F5B82E]'
-                            : 'text-zinc-300'
-                        }`}
-                      >
-                        {player.status === 'PLAYING'
-                          ? 'Sedang main'
-                          : isOut
-                          ? 'Sudah Pulang (Stop Spin)'
-                          : queuedMatchNum
-                          ? `Di Antrean #${queuedMatchNum}`
-                          : player.status === 'REST'
-                          ? 'Istirahat'
-                          : isCooldown
-                          ? 'Jeda istirahat'
-                          : 'Siap main'}
-                      </span>
-                      <span
-                        className={`text-[10px] font-black px-1.5 py-0.2 rounded ${
-                          isPaid
-                            ? 'bg-emerald-500/20 text-emerald-300'
-                            : 'bg-rose-500/20 text-rose-300'
-                        }`}
-                      >
-                        {isPaid ? 'Lunas' : 'Belum'}
-                      </span>
+                        {statusText}
+                      </p>
+
+                      <div className="flex items-center gap-1.5 whitespace-nowrap">
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border shadow-inner ${getSkillBubbleStyle(
+                            p.skill_level,
+                          )}`}
+                        >
+                          {formatSkillLabel(p.skill_level)}
+                        </span>
+
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border ${
+                            p.is_paid
+                              ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/50'
+                              : 'bg-rose-500/20 text-rose-200 border-rose-400/50'
+                          }`}
+                        >
+                          {p.is_paid ? 'Lunas' : 'Belum'}
+                        </span>
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <div className="flex items-center gap-1 shrink-0">
-                  <span className={`px-2 py-1 rounded-lg border text-[11px] ${badge.style}`}>
-                    {badge.label}
-                  </span>
+                  {/* Kanan: Badge Main + Tombol Aksi 3D */}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span
+                      className={`px-3 py-1 rounded-full text-[11px] border whitespace-nowrap ${badge.style}`}
+                    >
+                      {badge.label}
+                    </span>
 
-                  {isAdmin && (
-                    <div className="flex items-center gap-1">
-                      <button
-                        onClick={() => openEditModal(player)}
-                        title="Edit data & jumlah main member"
-                        className="p-1.5 rounded-lg bg-zinc-900 hover:bg-[#F5B82E] border border-zinc-700 text-zinc-200 hover:text-black transition cursor-pointer"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-
-                      {!isOut && (
+                    {isAdmin && (
+                      <div className="flex items-center gap-1 ml-1">
                         <button
-                          onClick={() => onToggleRest(player)}
-                          title={
-                            player.status === 'REST'
-                              ? 'Aktifkan kembali dari istirahat'
-                              : 'Istirahat sementara'
-                          }
-                          className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-white cursor-pointer"
+                          type="button"
+                          onClick={() => openEditModal(p)}
+                          title="Edit member"
+                          className="w-8 h-8 rounded-full bg-gradient-to-b from-zinc-800 to-zinc-950 hover:from-[#FDE047] hover:to-[#EAB308] border border-zinc-600/80 text-zinc-200 hover:text-black flex items-center justify-center transition cursor-pointer shadow"
                         >
-                          {player.status === 'REST' ? (
-                            <PlayCircle className="w-3.5 h-3.5 text-[#F5B82E]" />
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => onToggleRest(p)}
+                          disabled={p.status === 'PLAYING' || p.status === 'OUT'}
+                          title={
+                            p.status === 'REST'
+                              ? 'Aktifkan kembali'
+                              : 'Istirahat'
+                          }
+                          className={`w-8 h-8 rounded-full border flex items-center justify-center transition cursor-pointer disabled:opacity-30 shadow ${
+                            p.status === 'REST'
+                              ? 'bg-sky-400 text-black border-sky-200'
+                              : 'bg-gradient-to-b from-zinc-800 to-zinc-950 border-zinc-600/80 text-zinc-200 hover:border-sky-400'
+                          }`}
+                        >
+                          {p.status === 'REST' ? (
+                            <Play className="w-3.5 h-3.5" />
                           ) : (
-                            <PauseCircle className="w-3.5 h-3.5 text-zinc-300" />
+                            <Pause className="w-3.5 h-3.5" />
                           )}
                         </button>
-                      )}
 
-                      <button
-                        onClick={() => onToggleHome(player)}
-                        title={
-                          isOut
-                            ? 'Batal pulang (ikutkan spin lagi)'
-                            : 'Stop / Sudah Pulang (keluarkan dari spin)'
-                        }
-                        className={`p-1.5 rounded-lg border transition cursor-pointer ${
-                          isOut
-                            ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300 hover:bg-emerald-500 hover:text-black'
-                            : 'bg-zinc-900 border-zinc-700 text-rose-400 hover:bg-rose-500 hover:text-white'
-                        }`}
-                      >
-                        {isOut ? (
-                          <RotateCcw className="w-3.5 h-3.5" />
-                        ) : (
-                          <OctagonX className="w-3.5 h-3.5" />
-                        )}
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => onToggleHome(p)}
+                          title={
+                            p.status === 'OUT' ? 'Kembali main' : 'Tandai pulang'
+                          }
+                          className={`w-8 h-8 rounded-full border flex items-center justify-center transition cursor-pointer shadow ${
+                            p.status === 'OUT'
+                              ? 'bg-rose-500 text-white border-rose-300'
+                              : 'bg-gradient-to-b from-zinc-800 to-zinc-950 border-zinc-600/80 text-rose-300 hover:border-rose-400'
+                          }`}
+                        >
+                          <LogOut className="w-3.5 h-3.5" />
+                        </button>
 
-                      <button
-                        onClick={() => onDeletePlayer(player.id)}
-                        title="Hapus member dari sesi"
-                        className="p-1.5 rounded-lg bg-zinc-900 hover:bg-rose-500/20 border border-zinc-700 text-zinc-400 hover:text-rose-400 cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  )}
+                        <button
+                          type="button"
+                          onClick={() => onDeletePlayer(p.id)}
+                          title="Hapus member"
+                          className="w-8 h-8 rounded-full bg-gradient-to-b from-zinc-800 to-zinc-950 hover:bg-rose-500/30 border border-zinc-600/80 text-zinc-300 hover:text-rose-300 flex items-center justify-center transition cursor-pointer shadow"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </motion.div>
-            );
-          })}
-        </AnimatePresence>
-      </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
+      {/* Modal Edit Member */}
       {editingPlayer && (
         <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="w-full max-w-md p-6 rounded-3xl bg-[#08080A] border-2 border-[#F5B82E]/70 shadow-[0_0_40px_rgba(245,184,46,0.25)] space-y-4">
+          <div className="w-full max-w-md p-6 rounded-[32px] bg-gradient-to-b from-[#151722] to-[#08080C] border-2 border-[#F5B82E]/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_20px_50px_rgba(245,184,46,0.28)] space-y-4">
             <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
               <h3 className="font-black text-base text-white flex items-center gap-2">
                 <Pencil className="w-4 h-4 text-[#F5B82E]" />
-                Edit Data Member
+                Edit Member
               </h3>
               <button
+                type="button"
                 onClick={() => setEditingPlayer(null)}
                 className="text-zinc-400 hover:text-white cursor-pointer"
               >
@@ -311,85 +418,53 @@ export function PlayerRoster({
               </button>
             </div>
 
-            <form onSubmit={handleSaveEdit} className="space-y-4">
-              <div className="grid grid-cols-3 gap-3">
-                <div className="col-span-2">
-                  <label className="block text-[11px] font-bold text-zinc-300 mb-1">
-                    Nama Member
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={editingPlayer.name}
-                    onChange={(e) =>
-                      setEditingPlayer({ ...editingPlayer, name: e.target.value })
-                    }
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#000000] border border-zinc-700 text-base sm:text-sm font-bold text-white focus:outline-none focus:border-[#F5B82E]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-zinc-300 mb-1">Gender</label>
-                  <select
-                    value={editingPlayer.gender}
-                    onChange={(e) =>
-                      setEditingPlayer({
-                        ...editingPlayer,
-                        gender: e.target.value as 'L' | 'P',
-                      })
-                    }
-                    className="w-full px-3 py-2.5 rounded-xl bg-[#000000] border border-zinc-700 text-base sm:text-sm font-black text-white focus:outline-none focus:border-[#F5B82E]"
-                  >
-                    <option value="L">L (Cowok)</option>
-                    <option value="P">P (Cewek)</option>
-                  </select>
-                </div>
+            <form onSubmit={handleSaveEdit} className="space-y-3.5">
+              <div>
+                <label className="block text-[11px] font-bold text-zinc-300 mb-1">
+                  Nama Member
+                </label>
+                <input
+                  type="text"
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-2xl bg-black border border-zinc-700 text-sm font-bold text-white focus:outline-none focus:border-[#F5B82E]"
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-bold text-zinc-300 mb-1">
-                    Jumlah Main (Koreksi)
+                    Gender
                   </label>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setEditingPlayer({
-                          ...editingPlayer,
-                          match_count: Math.max(0, editingPlayer.match_count - 1),
-                        })
-                      }
-                      className="p-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-white cursor-pointer"
-                    >
-                      <Minus className="w-4 h-4" />
-                    </button>
-                    <input
-                      type="number"
-                      min={0}
-                      value={editingPlayer.match_count}
-                      onChange={(e) =>
-                        setEditingPlayer({
-                          ...editingPlayer,
-                          match_count: Math.max(0, Number(e.target.value) || 0),
-                        })
-                      }
-                      className="w-full text-center px-2 py-2 rounded-xl bg-[#000000] border border-zinc-700 text-base sm:text-sm font-black text-[#F5B82E]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setEditingPlayer({
-                          ...editingPlayer,
-                          match_count: editingPlayer.match_count + 1,
-                        })
-                      }
-                      className="p-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-white cursor-pointer"
-                    >
-                      <Plus className="w-4 h-4" />
-                    </button>
-                  </div>
+                  <select
+                    value={editGender}
+                    onChange={(e) => setEditGender(e.target.value as 'L' | 'P')}
+                    className="w-full px-3 py-2.5 rounded-2xl bg-black border border-zinc-700 text-sm font-bold text-white"
+                  >
+                    <option value="L">Laki-laki (L)</option>
+                    <option value="P">Perempuan (P)</option>
+                  </select>
                 </div>
 
+                <div>
+                  <label className="block text-[11px] font-bold text-zinc-300 mb-1">
+                    Level Skill
+                  </label>
+                  <select
+                    value={editSkill}
+                    onChange={(e) =>
+                      setEditSkill(e.target.value as SkillLevel)
+                    }
+                    className="w-full px-3 py-2.5 rounded-2xl bg-black border border-zinc-700 text-sm font-bold text-[#FDE047]"
+                  >
+                    <option value="BEGINNER">Beginner</option>
+                    <option value="INTERMEDIATE">Intermediate</option>
+                    <option value="EXPERT">Expert</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-bold text-zinc-300 mb-1">
                     Urutan Datang (#)
@@ -397,14 +472,22 @@ export function PlayerRoster({
                   <input
                     type="number"
                     min={1}
-                    value={editingPlayer.arrival_order}
-                    onChange={(e) =>
-                      setEditingPlayer({
-                        ...editingPlayer,
-                        arrival_order: Math.max(1, Number(e.target.value) || 1),
-                      })
-                    }
-                    className="w-full px-3.5 py-2 rounded-xl bg-[#000000] border border-zinc-700 text-base sm:text-sm font-black text-white focus:outline-none focus:border-[#F5B82E]"
+                    value={editArrival}
+                    onChange={(e) => setEditArrival(Number(e.target.value))}
+                    className="w-full px-3.5 py-2 rounded-2xl bg-black border border-zinc-700 text-sm font-black text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-zinc-300 mb-1">
+                    Jumlah Main
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={editMatchCount}
+                    onChange={(e) => setEditMatchCount(Number(e.target.value))}
+                    className="w-full px-3.5 py-2 rounded-2xl bg-black border border-zinc-700 text-sm font-black text-white"
                   />
                 </div>
               </div>
@@ -412,41 +495,33 @@ export function PlayerRoster({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-bold text-zinc-300 mb-1">
-                    Status Bermain
+                    Status
                   </label>
                   <select
-                    value={editingPlayer.status}
+                    value={editStatus}
                     onChange={(e) =>
-                      setEditingPlayer({
-                        ...editingPlayer,
-                        status: e.target.value as EditablePlayerPayload['status'],
-                      })
+                      setEditStatus(e.target.value as Player['status'])
                     }
-                    className="w-full px-3 py-2.5 rounded-xl bg-[#000000] border border-zinc-700 text-base sm:text-xs font-extrabold text-white focus:outline-none focus:border-[#F5B82E]"
+                    className="w-full px-3 py-2.5 rounded-2xl bg-black border border-zinc-700 text-sm font-bold text-white"
                   >
-                    <option value="STANDBY">Siap Main (Ikut Spin)</option>
-                    <option value="REST">Istirahat Sementara</option>
-                    <option value="OUT">Sudah Pulang (Stop)</option>
+                    <option value="STANDBY">Siap Main</option>
                     <option value="PLAYING">Sedang Main</option>
+                    <option value="REST">Istirahat</option>
+                    <option value="OUT">Pulang</option>
                   </select>
                 </div>
 
                 <div>
                   <label className="block text-[11px] font-bold text-zinc-300 mb-1">
-                    Status Iuran
+                    Pembayaran
                   </label>
                   <select
-                    value={editingPlayer.is_paid ? 'PAID' : 'UNPAID'}
-                    onChange={(e) =>
-                      setEditingPlayer({
-                        ...editingPlayer,
-                        is_paid: e.target.value === 'PAID',
-                      })
-                    }
-                    className="w-full px-3 py-2.5 rounded-xl bg-[#000000] border border-zinc-700 text-base sm:text-xs font-extrabold text-white focus:outline-none focus:border-[#F5B82E]"
+                    value={editPaid ? 'PAID' : 'UNPAID'}
+                    onChange={(e) => setEditPaid(e.target.value === 'PAID')}
+                    className="w-full px-3 py-2.5 rounded-2xl bg-black border border-zinc-700 text-sm font-bold text-white"
                   >
-                    <option value="UNPAID">Belum Bayar</option>
-                    <option value="PAID">Sudah Lunas</option>
+                    <option value="UNPAID">Belum Lunas</option>
+                    <option value="PAID">Lunas</option>
                   </select>
                 </div>
               </div>
@@ -455,22 +530,22 @@ export function PlayerRoster({
                 <button
                   type="button"
                   onClick={() => setEditingPlayer(null)}
-                  className="flex-1 py-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 font-bold text-xs cursor-pointer"
+                  className="flex-1 py-3 rounded-full bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 font-bold text-xs cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="flex-1 py-3 rounded-xl bg-[#F5B82E] hover:bg-[#FACC15] text-black font-black text-xs cursor-pointer shadow-lg"
+                  className="flex-1 py-3 rounded-full bg-gradient-to-b from-[#FDE047] to-[#EAB308] text-black font-black text-xs border-b-4 border-[#A16207] cursor-pointer shadow-lg"
                 >
-                  {saving ? 'Menyimpan...' : 'Simpan Perubahan'}
+                  {saving ? 'Menyimpan...' : 'Simpan Member'}
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
-    </div>
+    </aside>
   );
 }

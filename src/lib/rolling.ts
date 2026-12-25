@@ -1,62 +1,68 @@
-export interface Player {
-  id: string;
-  session_id: string;
-  arrival_order: number;
-  name: string;
-  gender: 'L' | 'P';
-  match_count: number;
-  last_played_match: number;
-  status: 'STANDBY' | 'PLAYING' | 'REST' | 'OUT';
-  is_paid?: boolean;
+import { Match, MatchCategory, Player, SpinResult } from '@/types/mabar';
+
+export type SkillLevel = 'BEGINNER' | 'INTERMEDIATE' | 'EXPERT';
+export type SkillFilterOption = 'ANY' | SkillLevel;
+export type SpinMode = 'FIFO' | 'RANDOM' | 'SKILL';
+
+export function formatCategoryLabel(cat: MatchCategory): string {
+  switch (cat) {
+    case 'MD':
+      return 'Ganda Cowok';
+    case 'WD':
+      return 'Ganda Cewek';
+    case 'XD':
+      return 'Campuran';
+    default:
+      return 'Otomatis';
+  }
 }
 
-export interface MatchHistory {
-  match_number: number;
-  team_a: Player[];
-  team_b: Player[];
+export function formatSkillLabel(skill?: SkillLevel | string | null): string {
+  if (skill === 'BEGINNER') return 'Beginner';
+  if (skill === 'EXPERT') return 'Expert';
+  return 'Intermediate';
 }
 
-export type BalancedFormat = 'MD' | 'XD' | 'WD';
-export type StoredCategory = BalancedFormat | 'FREE';
-export type MatchCategory = 'AUTO' | BalancedFormat;
-
-export function formatCategoryLabel(cat: string): string {
-  if (cat === 'MD') return 'Ganda Cowok';
-  if (cat === 'XD') return 'Campuran';
-  if (cat === 'WD') return 'Ganda Cewek';
-  if (cat === 'FREE') return 'Request Bebas';
-  return 'Otomatis';
+export function getSkillWeight(skill?: SkillLevel | string | null): number {
+  if (skill === 'BEGINNER') return 1;
+  if (skill === 'EXPERT') return 3;
+  return 2; // INTERMEDIATE default
 }
 
-export function detectCategoryFromTeams(teamA: Player[], teamB: Player[]): StoredCategory {
+export function detectCategoryFromTeams(
+  teamA: Player[],
+  teamB: Player[],
+): MatchCategory {
   const all = [...teamA, ...teamB];
-  if (all.every((p) => p.gender === 'L')) return 'MD';
-  if (all.every((p) => p.gender === 'P')) return 'WD';
-  const aL = teamA.filter((p) => p.gender === 'L').length;
-  const bL = teamB.filter((p) => p.gender === 'L').length;
-  if (aL === 1 && bL === 1) return 'XD';
-  return 'FREE';
+  const males = all.filter((p) => p.gender === 'L').length;
+  const females = all.filter((p) => p.gender === 'P').length;
+  if (males === 4) return 'MD';
+  if (females === 4) return 'WD';
+  if (males === 2 && females === 2) return 'XD';
+  return 'AUTO';
 }
 
-export function sortByPriority(players: Player[], latestMatchNum = 0): Player[] {
-  return [...players]
-    .filter((p) => p.status === 'STANDBY')
-    .sort((a, b) => {
-      if (a.match_count !== b.match_count) return a.match_count - b.match_count;
-      if (a.match_count === 0) return a.arrival_order - b.arrival_order;
-
-      const aJustPlayed = latestMatchNum > 0 && a.last_played_match === latestMatchNum ? 1 : 0;
-      const bJustPlayed = latestMatchNum > 0 && b.last_played_match === latestMatchNum ? 1 : 0;
-      if (aJustPlayed !== bJustPlayed) return aJustPlayed - bJustPlayed;
-
-      if (a.last_played_match !== b.last_played_match) {
-        return a.last_played_match - b.last_played_match;
-      }
-      return a.arrival_order - b.arrival_order;
-    });
+export function sortByPriority(
+  players: Player[],
+  latestMatchNum: number,
+): Player[] {
+  const standby = players.filter((p) => p.status === 'STANDBY');
+  return [...standby].sort((a, b) => {
+    if (a.match_count !== b.match_count) {
+      return a.match_count - b.match_count;
+    }
+    const aJustPlayed =
+      latestMatchNum > 0 && a.last_played_match === latestMatchNum ? 1 : 0;
+    const bJustPlayed =
+      latestMatchNum > 0 && b.last_played_match === latestMatchNum ? 1 : 0;
+    if (aJustPlayed !== bJustPlayed) {
+      return aJustPlayed - bJustPlayed;
+    }
+    return a.arrival_order - b.arrival_order;
+  });
 }
 
-function shuffle<T>(items: T[]): T[] {
+function shuffleArray<T>(items: T[]): T[] {
   const arr = [...items];
   for (let i = arr.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -65,147 +71,295 @@ function shuffle<T>(items: T[]): T[] {
   return arr;
 }
 
-function pickFairPool(candidates: Player[], count: number, strictArrivalOrder: boolean): Player[] {
-  const tiers = new Map<number, Player[]>();
-  for (const p of candidates) {
-    const group = tiers.get(p.match_count) ?? [];
-    group.push(p);
-    tiers.set(p.match_count, group);
-  }
-
-  const sortedCounts = Array.from(tiers.keys()).sort((a, b) => a - b);
-  const picked: Player[] = [];
-
-  for (const mc of sortedCounts) {
-    if (picked.length >= count) break;
-    const tierPlayers = tiers.get(mc) ?? [];
-    const useArrival = strictArrivalOrder ? true : mc === 0;
-    const orderedTier = useArrival
-      ? [...tierPlayers].sort((a, b) => a.arrival_order - b.arrival_order)
-      : shuffle(tierPlayers);
-
-    const needed = count - picked.length;
-    picked.push(...orderedTier.slice(0, needed));
-  }
-
-  return picked;
-}
-
-function applyCooldownPool(standbyList: Player[], neededCount: number, latestMatchNum: number): Player[] {
-  if (latestMatchNum <= 0) return standbyList;
-  if (standbyList.length <= neededCount) return standbyList;
-
-  const rested = standbyList.filter((p) => p.last_played_match !== latestMatchNum);
-  const justPlayed = standbyList.filter((p) => p.last_played_match === latestMatchNum);
-
-  if (rested.length >= neededCount) {
-    return rested;
-  }
-
-  const shortage = neededCount - rested.length;
-  return [...rested, ...shuffle(justPlayed).slice(0, shortage)];
-}
-
-function getFairnessRank(selected: Player[]): { maxCount: number; sumCount: number } {
-  const counts = selected.map((p) => p.match_count);
-  return {
-    maxCount: Math.max(...counts),
-    sumCount: counts.reduce((acc, val) => acc + val, 0),
-  };
-}
-
-function calculateRepeatScore(
-  teamA: Player[],
-  teamB: Player[],
-  pastMatches: MatchHistory[],
-  latestMatchNum: number
-): number {
-  let penalty = 0;
-  const pairKey = (id1: string, id2: string) => [id1, id2].sort().join(':');
-  const pastPartners = new Set<string>();
-  const pastOpponents = new Map<string, number>();
-
-  for (const m of pastMatches) {
-    if (m.team_a.length === 2) pastPartners.add(pairKey(m.team_a[0].id, m.team_a[1].id));
-    if (m.team_b.length === 2) pastPartners.add(pairKey(m.team_b[0].id, m.team_b[1].id));
-
-    for (const a of m.team_a) {
-      for (const b of m.team_b) {
-        const key = pairKey(a.id, b.id);
-        pastOpponents.set(key, (pastOpponents.get(key) ?? 0) + 1);
-      }
-    }
-  }
-
-  if (pastPartners.has(pairKey(teamA[0].id, teamA[1].id))) penalty += 120;
-  if (pastPartners.has(pairKey(teamB[0].id, teamB[1].id))) penalty += 120;
-
-  for (const a of teamA) {
-    for (const b of teamB) {
-      const metCount = pastOpponents.get(pairKey(a.id, b.id)) ?? 0;
-      penalty += metCount * 35;
-    }
-  }
-
-  if (latestMatchNum > 0) {
-    for (const p of [...teamA, ...teamB]) {
-      if (p.last_played_match === latestMatchNum) penalty += 200;
-    }
-  }
-
-  return penalty;
-}
-
-function buildSplitForFormat(
-  standbyL: Player[],
-  standbyP: Player[],
-  format: BalancedFormat,
+function prioritizeForRandom(
+  players: Player[],
   latestMatchNum: number,
-  isFirstMatch: boolean
-): { teamA: Player[]; teamB: Player[]; resolvedCategory: BalancedFormat } {
-  if (format === 'MD') {
-    const eligibleL = applyCooldownPool(standbyL, 4, latestMatchNum);
-    const picked = pickFairPool(eligibleL, 4, isFirstMatch);
-    const arranged = isFirstMatch ? picked : shuffle(picked);
+): Player[] {
+  const sorted = sortByPriority(players, latestMatchNum);
+  const grouped = new Map<string, Player[]>();
+
+  for (const p of sorted) {
+    const justPlayed =
+      latestMatchNum > 0 && p.last_played_match === latestMatchNum ? 1 : 0;
+    const key = `${p.match_count}-${justPlayed}`;
+    const bucket = grouped.get(key) ?? [];
+    bucket.push(p);
+    grouped.set(key, bucket);
+  }
+
+  const result: Player[] = [];
+  for (const bucket of grouped.values()) {
+    result.push(...shuffleArray(bucket));
+  }
+  return result;
+}
+
+function splitFourByCategory(
+  pool: Player[],
+  category: MatchCategory,
+): { teamA: Player[]; teamB: Player[]; resolvedCategory: MatchCategory } | null {
+  const males = pool.filter((p) => p.gender === 'L');
+  const females = pool.filter((p) => p.gender === 'P');
+
+  if (category === 'MD') {
+    if (males.length < 4) return null;
+    const chosen = males.slice(0, 4);
     return {
-      teamA: [arranged[0], arranged[1]],
-      teamB: [arranged[2], arranged[3]],
+      teamA: [chosen[0], chosen[1]],
+      teamB: [chosen[2], chosen[3]],
       resolvedCategory: 'MD',
     };
   }
 
-  if (format === 'WD') {
-    const eligibleP = applyCooldownPool(standbyP, 4, latestMatchNum);
-    const picked = pickFairPool(eligibleP, 4, isFirstMatch);
-    const arranged = isFirstMatch ? picked : shuffle(picked);
+  if (category === 'WD') {
+    if (females.length < 4) return null;
+    const chosen = females.slice(0, 4);
     return {
-      teamA: [arranged[0], arranged[1]],
-      teamB: [arranged[2], arranged[3]],
+      teamA: [chosen[0], chosen[1]],
+      teamB: [chosen[2], chosen[3]],
       resolvedCategory: 'WD',
     };
   }
 
-  const eligibleL = applyCooldownPool(standbyL, 2, latestMatchNum);
-  const eligibleP = applyCooldownPool(standbyP, 2, latestMatchNum);
-  const pickedMen = pickFairPool(eligibleL, 2, isFirstMatch);
-  const pickedWomen = pickFairPool(eligibleP, 2, isFirstMatch);
-  const men = isFirstMatch ? pickedMen : shuffle(pickedMen);
-  const women = isFirstMatch ? pickedWomen : shuffle(pickedWomen);
+  if (category === 'XD') {
+    if (males.length < 2 || females.length < 2) return null;
+    const m = males.slice(0, 2);
+    const f = females.slice(0, 2);
+    return {
+      teamA: [m[0], f[0]],
+      teamB: [m[1], f[1]],
+      resolvedCategory: 'XD',
+    };
+  }
+
+  // AUTO: ambil 4 teratas, susun rapi jika 2L + 2P
+  if (pool.length < 4) return null;
+  const top4 = pool.slice(0, 4);
+  const topMales = top4.filter((p) => p.gender === 'L');
+  const topFemales = top4.filter((p) => p.gender === 'P');
+
+  if (topMales.length === 2 && topFemales.length === 2) {
+    return {
+      teamA: [topMales[0], topFemales[0]],
+      teamB: [topMales[1], topFemales[1]],
+      resolvedCategory: 'XD',
+    };
+  }
+
+  const teamA = [top4[0], top4[1]];
+  const teamB = [top4[2], top4[3]];
+  return {
+    teamA,
+    teamB,
+    resolvedCategory: detectCategoryFromTeams(teamA, teamB),
+  };
+}
+
+function pickTeamOfTwo(
+  pool: Player[],
+  category: MatchCategory,
+): Player[] | null {
+  if (pool.length < 2) return null;
+  const males = pool.filter((p) => p.gender === 'L');
+  const females = pool.filter((p) => p.gender === 'P');
+
+  if (category === 'MD') {
+    return males.length >= 2 ? [males[0], males[1]] : null;
+  }
+  if (category === 'WD') {
+    return females.length >= 2 ? [females[0], females[1]] : null;
+  }
+  if (category === 'XD') {
+    return males.length >= 1 && females.length >= 1
+      ? [males[0], females[0]]
+      : null;
+  }
+
+  return [pool[0], pool[1]];
+}
+
+function generateBalancedSkillMatch(
+  pool: Player[],
+  category: MatchCategory,
+  skillTeamA: SkillFilterOption,
+  skillTeamB: SkillFilterOption,
+): SpinResult {
+  const byLevel = (lvl: SkillLevel) =>
+    pool.filter((p) => (p.skill_level ?? 'INTERMEDIATE') === lvl);
+
+  // 1. Level Tim A dan Tim B sama-sama dipilih spesifik (misal Beginner vs Beginner, atau Intermediate vs Beginner)
+  if (skillTeamA !== 'ANY' && skillTeamB !== 'ANY') {
+    if (skillTeamA === skillTeamB) {
+      const samePool = byLevel(skillTeamA);
+      const split = splitFourByCategory(samePool, category);
+      if (!split) {
+        throw new Error(
+          `Pemain level ${formatSkillLabel(skillTeamA)} (${formatCategoryLabel(category)}) yang standby tidak mencukupi (tersedia ${samePool.length} orang).`,
+        );
+      }
+      return {
+        teamA: split.teamA,
+        teamB: split.teamB,
+        resolvedCategory: split.resolvedCategory,
+      };
+    }
+
+    const poolA = byLevel(skillTeamA);
+    const teamA = pickTeamOfTwo(poolA, category);
+    if (!teamA) {
+      throw new Error(
+        `Pemain level ${formatSkillLabel(skillTeamA)} untuk Tim A kurang dari 2 orang sesuai kategori.`,
+      );
+    }
+
+    const usedIds = new Set(teamA.map((p) => p.id));
+    const poolB = byLevel(skillTeamB).filter((p) => !usedIds.has(p.id));
+    const teamB = pickTeamOfTwo(poolB, category);
+    if (!teamB) {
+      throw new Error(
+        `Pemain level ${formatSkillLabel(skillTeamB)} untuk Tim B kurang dari 2 orang sesuai kategori.`,
+      );
+    }
+
+    return {
+      teamA,
+      teamB,
+      resolvedCategory:
+        category === 'AUTO'
+          ? detectCategoryFromTeams(teamA, teamB)
+          : category,
+    };
+  }
+
+  // 2. Salah satu tim spesifik level, tim lawan bebas (ANY)
+  if (skillTeamA !== 'ANY' && skillTeamB === 'ANY') {
+    const poolA = byLevel(skillTeamA);
+    const teamA = pickTeamOfTwo(poolA, category);
+    if (!teamA) {
+      throw new Error(
+        `Pemain level ${formatSkillLabel(skillTeamA)} untuk Tim A kurang dari 2 orang.`,
+      );
+    }
+    const usedIds = new Set(teamA.map((p) => p.id));
+    const remaining = pool.filter((p) => !usedIds.has(p.id));
+    const teamB = pickTeamOfTwo(remaining, category);
+    if (!teamB) {
+      throw new Error('Pemain standby untuk Tim B tidak mencukupi.');
+    }
+    return {
+      teamA,
+      teamB,
+      resolvedCategory:
+        category === 'AUTO'
+          ? detectCategoryFromTeams(teamA, teamB)
+          : category,
+    };
+  }
+
+  if (skillTeamA === 'ANY' && skillTeamB !== 'ANY') {
+    const poolB = byLevel(skillTeamB);
+    const teamB = pickTeamOfTwo(poolB, category);
+    if (!teamB) {
+      throw new Error(
+        `Pemain level ${formatSkillLabel(skillTeamB)} untuk Tim B kurang dari 2 orang.`,
+      );
+    }
+    const usedIds = new Set(teamB.map((p) => p.id));
+    const remaining = pool.filter((p) => !usedIds.has(p.id));
+    const teamA = pickTeamOfTwo(remaining, category);
+    if (!teamA) {
+      throw new Error('Pemain standby untuk Tim A tidak mencukupi.');
+    }
+    return {
+      teamA,
+      teamB,
+      resolvedCategory:
+        category === 'AUTO'
+          ? detectCategoryFromTeams(teamA, teamB)
+          : category,
+    };
+  }
+
+  // 3. Seimbang Otomatis (ANY vs ANY): cari pasangan 2v2 dari kandidat prioritas dengan selisih bobot skill terkecil
+  const candidates = pool.slice(0, Math.min(pool.length, 8));
+  let bestSplit: {
+    teamA: Player[];
+    teamB: Player[];
+    resolvedCategory: MatchCategory;
+    diff: number;
+    matchSum: number;
+  } | null = null;
+
+  for (let i = 0; i < candidates.length - 3; i++) {
+    for (let j = i + 1; j < candidates.length - 2; j++) {
+      for (let k = j + 1; k < candidates.length - 1; k++) {
+        for (let l = k + 1; l < candidates.length; l++) {
+          const four = [candidates[i], candidates[j], candidates[k], candidates[l]];
+          const pairings: [Player[], Player[]][] = [
+            [
+              [four[0], four[1]],
+              [four[2], four[3]],
+            ],
+            [
+              [four[0], four[2]],
+              [four[1], four[3]],
+            ],
+            [
+              [four[0], four[3]],
+              [four[1], four[2]],
+            ],
+          ];
+
+          for (const [tA, tB] of pairings) {
+            const detected = detectCategoryFromTeams(tA, tB);
+            if (category !== 'AUTO' && detected !== category) continue;
+
+            const wA = getSkillWeight(tA[0].skill_level) + getSkillWeight(tA[1].skill_level);
+            const wB = getSkillWeight(tB[0].skill_level) + getSkillWeight(tB[1].skill_level);
+            const diff = Math.abs(wA - wB);
+            const matchSum = four.reduce((acc, p) => acc + p.match_count, 0);
+
+            if (
+              !bestSplit ||
+              diff < bestSplit.diff ||
+              (diff === bestSplit.diff && matchSum < bestSplit.matchSum)
+            ) {
+              bestSplit = {
+                teamA: tA,
+                teamB: tB,
+                resolvedCategory: category === 'AUTO' ? detected : category,
+                diff,
+                matchSum,
+              };
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (!bestSplit) {
+    throw new Error(
+      `Pemain standby tidak mencukupi untuk kategori ${formatCategoryLabel(category)}.`,
+    );
+  }
 
   return {
-    teamA: [men[0], women[0]],
-    teamB: [men[1], women[1]],
-    resolvedCategory: 'XD',
+    teamA: bestSplit.teamA,
+    teamB: bestSplit.teamB,
+    resolvedCategory: bestSplit.resolvedCategory,
   };
 }
 
 export function generateSpinMatch(
   players: Player[],
   category: MatchCategory,
-  pastMatches: MatchHistory[] = [],
-  queuedMatches: MatchHistory[] = []
-): { teamA: Player[]; teamB: Player[]; resolvedCategory: BalancedFormat } {
-  // Kecualikan pemain yang sedang bermain maupun yang sudah terdaftar di Antrean Partai berikutnya
+  nonQueuedMatches: Match[],
+  queuedMatches: Match[],
+  spinMode: SpinMode = 'RANDOM',
+  skillTeamA: SkillFilterOption = 'ANY',
+  skillTeamB: SkillFilterOption = 'ANY',
+): SpinResult {
   const queuedIds = new Set<string>();
   for (const qm of queuedMatches) {
     for (const p of [...qm.team_a, ...qm.team_b]) {
@@ -213,92 +367,47 @@ export function generateSpinMatch(
     }
   }
 
-  const standby = players.filter((p) => p.status === 'STANDBY' && !queuedIds.has(p.id));
-  const standbyL = standby.filter((p) => p.gender === 'L');
-  const standbyP = standby.filter((p) => p.gender === 'P');
+  const availableStandby = players.filter(
+    (p) => p.status === 'STANDBY' && !queuedIds.has(p.id),
+  );
 
-  const combinedHistory = [...pastMatches, ...queuedMatches];
-  const isFirstMatch = combinedHistory.length === 0;
-  const latestMatchNum =
-    pastMatches.length > 0 ? Math.max(...pastMatches.map((m) => m.match_number)) : 0;
-
-  let allowedFormats: BalancedFormat[] = [];
-  if (category === 'AUTO') {
-    if (standbyL.length >= 4) allowedFormats.push('MD');
-    if (standbyL.length >= 2 && standbyP.length >= 2) allowedFormats.push('XD');
-    if (standbyP.length >= 4) allowedFormats.push('WD');
-
-    if (allowedFormats.length === 0) {
-      throw new Error(
-        `Pemain STANDBY bebas antrean (${standbyL.length} L, ${standbyP.length} P) belum cukup untuk Ganda Cowok, Campuran, atau Ganda Cewek.`
-      );
-    }
-
-    const rankedFormats = allowedFormats.map((fmt) => {
-      const sample = buildSplitForFormat(standbyL, standbyP, fmt, latestMatchNum, isFirstMatch);
-      const rank = getFairnessRank([...sample.teamA, ...sample.teamB]);
-      return { fmt, ...rank };
-    });
-
-    rankedFormats.sort((a, b) => {
-      if (a.maxCount !== b.maxCount) return a.maxCount - b.maxCount;
-      return a.sumCount - b.sumCount;
-    });
-
-    const bestMax = rankedFormats[0].maxCount;
-    const bestSum = rankedFormats[0].sumCount;
-    allowedFormats = rankedFormats
-      .filter((r) => r.maxCount === bestMax && r.sumCount === bestSum)
-      .map((r) => r.fmt);
-  } else {
-    if (category === 'MD' && standbyL.length < 4) {
-      throw new Error(
-        `Butuh minimal 4 Cowok STANDBY bebas antrean untuk Ganda Cowok (tersedia ${standbyL.length} L).`
-      );
-    }
-    if (category === 'WD' && standbyP.length < 4) {
-      throw new Error(
-        `Butuh minimal 4 Cewek STANDBY bebas antrean untuk Ganda Cewek (tersedia ${standbyP.length} P).`
-      );
-    }
-    if (category === 'XD') {
-      if (standbyL.length < 2) {
-        throw new Error(
-          `Butuh minimal 2 Cowok & 2 Cewek STANDBY bebas antrean untuk Campuran (tersedia ${standbyL.length} L, ${standbyP.length} P).`
-        );
-      }
-      if (standbyP.length < 2) {
-        throw new Error(
-          `Butuh minimal 2 Cowok & 2 Cewek STANDBY bebas antrean untuk Campuran (tersedia ${standbyL.length} L, ${standbyP.length} P).`
-        );
-      }
-    }
-    allowedFormats = [category];
-  }
-
-  if (isFirstMatch) {
-    return buildSplitForFormat(standbyL, standbyP, allowedFormats[0], 0, true);
-  }
-
-  let bestMatch: { teamA: Player[]; teamB: Player[]; resolvedCategory: BalancedFormat } | null = null;
-  let lowestPenalty = Infinity;
-
-  for (let attempt = 0; attempt < 40; attempt++) {
-    const chosenFmt = allowedFormats[attempt % allowedFormats.length];
-    const candidate = buildSplitForFormat(standbyL, standbyP, chosenFmt, latestMatchNum, false);
-    const penalty = calculateRepeatScore(
-      candidate.teamA,
-      candidate.teamB,
-      combinedHistory,
-      latestMatchNum
+  if (availableStandby.length < 4) {
+    throw new Error(
+      `Minimal butuh 4 pemain standby di luar antrean (tersedia ${availableStandby.length} orang).`,
     );
-
-    if (penalty < lowestPenalty) {
-      lowestPenalty = penalty;
-      bestMatch = candidate;
-    }
-    if (penalty === 0) break;
   }
 
-  return bestMatch!;
+  const latestMatchNum =
+    nonQueuedMatches.length > 0
+      ? Math.max(...nonQueuedMatches.map((m) => m.match_number))
+      : 0;
+
+  if (spinMode === 'SKILL') {
+    const prioritizedPool = prioritizeForRandom(availableStandby, latestMatchNum);
+    return generateBalancedSkillMatch(
+      prioritizedPool,
+      category,
+      skillTeamA,
+      skillTeamB,
+    );
+  }
+
+  // Match #1: urut sesuai arrival_order; Match selanjutnya: acak adil berdasarkan jumlah main
+  const isFirstMatch = nonQueuedMatches.length === 0;
+  const orderedPool = isFirstMatch
+    ? [...availableStandby].sort((a, b) => a.arrival_order - b.arrival_order)
+    : prioritizeForRandom(availableStandby, latestMatchNum);
+
+  const split = splitFourByCategory(orderedPool, category);
+  if (!split) {
+    throw new Error(
+      `Pemain standby tidak mencukupi untuk kategori ${formatCategoryLabel(category)}.`,
+    );
+  }
+
+  return {
+    teamA: split.teamA,
+    teamB: split.teamB,
+    resolvedCategory: split.resolvedCategory,
+  };
 }
