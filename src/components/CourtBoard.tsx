@@ -311,33 +311,53 @@ export function CourtBoard({
                       </span>
                     </div>
 
-                    {/* CENTER VS & SET MEDALLION */}
-                    <div className="flex sm:flex-col items-center justify-center gap-2 py-1 px-2">
-                      <span className="w-9 h-9 rounded-full bg-gradient-to-b from-[#FEF08A] via-[#FACC15] to-[#CA8A04] text-black text-xs font-black flex items-center justify-center border border-yellow-100 shadow-[inset_0_2px_2px_rgba(255,255,255,0.85),0_4px_12px_rgba(245,184,46,0.45)]">
+                    {/* CENTER: SET AKTIF (KIRI) · VS (TENGAH) · RIWAYAT SET S1 (KANAN) */}
+                    <div className="grid grid-cols-[1fr_auto_1fr] sm:flex sm:flex-col items-center justify-center gap-3 sm:gap-2 py-1 px-2">
+                      {/* Kiri: Set Aktif (Atas: Tim A, Bawah: Tim B) */}
+                      <div className="flex justify-end">
+                        <div className="min-w-[64px] px-3 py-1.5 rounded-2xl bg-gradient-to-b from-[#164E3E] to-[#0B2A21] border border-emerald-300/60 border-b-[3px] border-b-black shadow-[inset_0_1px_1px_rgba(255,255,255,0.25),0_4px_12px_rgba(0,0,0,0.6)] flex flex-col items-center leading-tight">
+                          <span className="text-[10px] font-black tracking-wider text-emerald-200 uppercase whitespace-nowrap">
+                            SET {setNum}
+                          </span>
+                          <span className="text-xs font-black text-rose-300 tabular-nums mt-0.5">
+                            {setsA}
+                          </span>
+                          <span className="text-[10px] font-black text-emerald-300/70 leading-none">
+                            -
+                          </span>
+                          <span className="text-xs font-black text-sky-300 tabular-nums">
+                            {setsB}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Tengah: Bubble VS */}
+                      <span className="w-10 h-10 rounded-full bg-gradient-to-b from-[#FEF08A] via-[#FACC15] to-[#CA8A04] text-black text-xs font-black flex items-center justify-center border border-yellow-100 border-b-[3px] border-b-[#854D0E] shadow-[inset_0_2px_2px_rgba(255,255,255,0.85),0_4px_12px_rgba(245,184,46,0.45)] shrink-0">
                         VS
                       </span>
 
-                      <div className="px-3.5 py-1.5 rounded-2xl bg-gradient-to-b from-[#164E3E] to-[#0B2A21] border border-emerald-300/60 border-b-[3px] border-b-black shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)] text-center">
-                        <p className="text-[11px] font-black text-emerald-200 whitespace-nowrap">
-                          Set {setNum}
-                        </p>
-                        <p className="text-xs font-black text-white tabular-nums">
-                          {setsA} - {setsB}
-                        </p>
-                      </div>
-
-                      {history.length > 0 && (
-                        <div className="flex flex-wrap justify-center gap-1">
-                          {history.map((h) => (
-                            <span
-                              key={h.set}
-                              className="px-2 py-0.5 rounded-full bg-black/50 border border-emerald-400/35 text-[10px] font-bold text-emerald-200 tabular-nums"
-                            >
-                              S{h.set}: {h.a}-{h.b}
+                      {/* Kanan: Riwayat Set S1, S2, dst. */}
+                      <div className="flex items-center justify-start sm:justify-center gap-1.5 overflow-x-auto">
+                        {history.map((h) => (
+                          <div
+                            key={h.set}
+                            className="min-w-[54px] px-2.5 py-1.5 rounded-2xl bg-gradient-to-b from-[#164E3E] to-[#0B2A21] border border-emerald-400/45 border-b-[3px] border-b-black shadow-[inset_0_1px_1px_rgba(255,255,255,0.2),0_4px_12px_rgba(0,0,0,0.6)] flex flex-col items-center leading-tight shrink-0"
+                          >
+                            <span className="text-[10px] font-black tracking-wider text-amber-300 uppercase whitespace-nowrap">
+                              S{h.set}
                             </span>
-                          ))}
-                        </div>
-                      )}
+                            <span className="text-xs font-black text-rose-300 tabular-nums mt-0.5">
+                              {h.a}
+                            </span>
+                            <span className="text-[10px] font-black text-emerald-300/70 leading-none">
+                              -
+                            </span>
+                            <span className="text-xs font-black text-sky-300 tabular-nums">
+                              {h.b}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
                     </div>
 
                     {/* TIM B BUBBLE POD */}
