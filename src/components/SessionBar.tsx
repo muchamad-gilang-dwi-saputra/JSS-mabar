@@ -7,7 +7,6 @@ import {
   Copy,
   CalendarPlus,
   Clock,
-  Radio,
 } from 'lucide-react';
 import { Session } from '@/types/mabar';
 
@@ -20,7 +19,7 @@ interface SessionBarProps {
   currentSession: Session | null;
   mainTab: MainTab;
   onTabChange: (tab: MainTab) => void;
-  liveMatchesCount: number;
+  liveMatchesCount?: number;
   paidCount: number;
   unpaidCount: number;
   totalPlayers: number;
@@ -36,7 +35,6 @@ export function SessionBar({
   currentSession,
   mainTab,
   onTabChange,
-  liveMatchesCount,
   paidCount,
   unpaidCount,
   totalPlayers,
@@ -82,21 +80,35 @@ export function SessionBar({
         ))}
       </div>
 
-      {/* Baris 2: Menu Utama 2x2 Rapi */}
+      {/* Baris 2: Menu Utama */}
       {currentSession ? (
         isAdmin ? (
           <div className="grid grid-cols-2 gap-2.5">
-            {/* Kiri Atas: Input Jadwal */}
+            {/* Baris Atas Penuh: Input Jadwal */}
             <button
               type="button"
               onClick={onOpenScheduleModal}
-              className="w-full flex items-center justify-center gap-2 px-3.5 py-3 rounded-2xl bg-gradient-to-b from-zinc-800 to-zinc-950 hover:from-zinc-700 border border-[#F5B82E]/60 border-b-4 border-b-black active:translate-y-[1px] text-[#FDE047] font-black text-xs transition cursor-pointer shadow"
+              className="col-span-2 w-full flex items-center justify-center gap-2 px-3.5 py-3 rounded-2xl bg-gradient-to-b from-zinc-800 to-zinc-950 hover:from-zinc-700 border border-[#F5B82E]/60 border-b-4 border-b-black active:translate-y-[1px] text-[#FDE047] font-black text-xs transition cursor-pointer shadow"
             >
               <CalendarPlus className="w-4 h-4 shrink-0" />
               <span className="truncate">Input Jadwal</span>
             </button>
 
-            {/* Kanan Atas: Menu Pembayaran */}
+            {/* Kiri Bawah: Arena & Antrean */}
+            <button
+              type="button"
+              onClick={() => onTabChange('ARENA')}
+              className={`w-full flex items-center justify-center gap-2 px-3.5 py-3 rounded-2xl text-xs font-black transition cursor-pointer border-b-4 active:translate-y-[1px] ${
+                mainTab === 'ARENA'
+                  ? 'bg-gradient-to-b from-[#FDE047] to-[#EAB308] text-black border-[#A16207] shadow-[0_6px_16px_rgba(245,184,46,0.35)]'
+                  : 'bg-gradient-to-b from-zinc-800 to-zinc-950 text-zinc-200 border border-zinc-700 border-b-black hover:border-zinc-500'
+              }`}
+            >
+              <Trophy className="w-4 h-4 shrink-0" />
+              <span className="truncate">Arena &amp; Antrean</span>
+            </button>
+
+            {/* Kanan Bawah: Menu Pembayaran */}
             <button
               type="button"
               onClick={() => onTabChange('PAYMENT')}
@@ -117,46 +129,6 @@ export function SessionBar({
               >
                 {paidCount}/{totalPlayers}
               </span>
-            </button>
-
-            {/* Kiri Bawah: Arena & Antrean */}
-            <button
-              type="button"
-              onClick={() => onTabChange('ARENA')}
-              className={`w-full flex items-center justify-center gap-2 px-3.5 py-3 rounded-2xl text-xs font-black transition cursor-pointer border-b-4 active:translate-y-[1px] ${
-                mainTab === 'ARENA'
-                  ? 'bg-gradient-to-b from-[#FDE047] to-[#EAB308] text-black border-[#A16207] shadow-[0_6px_16px_rgba(245,184,46,0.35)]'
-                  : 'bg-gradient-to-b from-zinc-800 to-zinc-950 text-zinc-200 border border-zinc-700 border-b-black hover:border-zinc-500'
-              }`}
-            >
-              <Trophy className="w-4 h-4 shrink-0" />
-              <span className="truncate">Arena &amp; Antrean</span>
-            </button>
-
-            {/* Kanan Bawah: Live Skor */}
-            <button
-              type="button"
-              onClick={() => onTabChange('LIVE_SCORE')}
-              className={`w-full flex items-center justify-center gap-2 px-3.5 py-3 rounded-2xl text-xs font-black transition cursor-pointer border-b-4 active:translate-y-[1px] ${
-                mainTab === 'LIVE_SCORE'
-                  ? 'bg-gradient-to-b from-rose-400 to-rose-600 text-white border-rose-900 shadow-[0_6px_16px_rgba(244,63,94,0.4)]'
-                  : 'bg-gradient-to-b from-zinc-800 to-zinc-950 text-zinc-200 border border-zinc-700 border-b-black hover:border-zinc-500'
-              }`}
-            >
-              <Radio className="w-4 h-4 shrink-0" />
-              <span className="truncate">Live Skor</span>
-              {liveMatchesCount > 0 && (
-                <span
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
-                    mainTab === 'LIVE_SCORE'
-                      ? 'bg-black/30 text-white'
-                      : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
-                  }`}
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-pulse" />
-                  {liveMatchesCount}
-                </span>
-              )}
             </button>
           </div>
         ) : (

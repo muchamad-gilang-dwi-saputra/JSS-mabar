@@ -48,7 +48,12 @@ import {
   MatchmakingArena,
   type ArenaTabMode,
 } from "@/components/MatchmakingArena";
-import { CourtBoard, EditableMatchPayload } from "@/components/CourtBoard";
+import {
+  CourtBoard,
+  EditableMatchPayload,
+  type MatchWithSets,
+  type SetRecord,
+} from "@/components/CourtBoard";
 import { LiveScoreBoard } from "@/components/LiveScoreBoard";
 import { PlayerRoster, EditablePlayerPayload } from "@/components/PlayerRoster";
 import { PaymentPanel } from "@/components/PaymentPanel";
@@ -65,19 +70,6 @@ const emptySubscribe = () => () => {};
 type SessionWithArchive = Session & {
   is_completed?: boolean | null;
   is_hidden?: boolean | null;
-};
-
-type SetRecord = {
-  set: number;
-  a: number;
-  b: number;
-};
-
-type MatchWithSets = Match & {
-  set_number?: number | null;
-  sets_a?: number | null;
-  sets_b?: number | null;
-  set_history?: SetRecord[] | null;
 };
 
 type NotificationInput =
@@ -121,6 +113,9 @@ export default function JSSMabarApp() {
   const [showIntro, setShowIntro] = useState<boolean>(true);
 
   const [mainTab, setMainTab] = useState<MainTab>("ARENA");
+  const [selectedLiveMatchId, setSelectedLiveMatchId] = useState<string | null>(
+    null,
+  );
   const [feePerPlayer, setFeePerPlayer] = useState<number>(15000);
 
   const [newName, setNewName] = useState("");
@@ -904,6 +899,9 @@ export default function JSSMabarApp() {
         sets_b: 0,
         set_history: [],
         started_at: new Date().toISOString(),
+        elapsed_seconds: 0,
+        timer_running: false,
+        last_started_at: null,
       })
       .select()
       .single();
@@ -968,6 +966,9 @@ export default function JSSMabarApp() {
         sets_b: 0,
         set_history: [],
         started_at: null,
+        elapsed_seconds: 0,
+        timer_running: false,
+        last_started_at: null,
       })
       .select()
       .single();
@@ -1030,6 +1031,9 @@ export default function JSSMabarApp() {
         sets_b: 0,
         set_history: [],
         started_at: new Date().toISOString(),
+        elapsed_seconds: 0,
+        timer_running: false,
+        last_started_at: null,
       })
       .eq("id", match.id)
       .select()
@@ -1266,6 +1270,88 @@ export default function JSSMabarApp() {
     }
   };
 
+  const handleToggleMatchTimer = async (match: MatchWithSets) => {
+    if (!isAdmin) return;
+    setErrorMsg("");
+
+    const isCurrentlyRunning = Boolean(match.timer_running);
+
+    if (isCurrentlyRunning) {
+      const base = Math.max(0, match.elapsed_seconds ?? 0);
+      const startedMs = match.last_started_at
+        ? Date.parse(match.last_started_at)
+        : NaN;
+      const extraSec = !Number.isNaN(startedMs)
+        ? Math.max(0, Math.floor((Date.now() - startedMs) / 1000))
+        : 0;
+      const nextElapsed = base + extraSec;
+
+      setMatches((prev) =>
+        prev.map((m) =>
+          m.id === match.id
+            ? {
+                ...m,
+                elapsed_seconds: nextElapsed,
+                timer_running: false,
+                last_started_at: null,
+              }
+            : m,
+        ),
+      );
+
+      const { error } = await supabase
+        .from("matches")
+        .update({
+          elapsed_seconds: nextElapsed,
+          timer_running: false,
+          last_started_at: null,
+        })
+        .eq("id", match.id);
+
+      if (error) {
+        setErrorMsg(
+          "Pastikan kolom elapsed_seconds, timer_running, & last_started_at sudah ada di Supabase.",
+        );
+        fetchSessionData(selectedDate);
+      }
+    } else {
+      const nowIso = new Date().toISOString();
+
+      setMatches((prev) =>
+        prev.map((m) =>
+          m.id === match.id
+            ? {
+                ...m,
+                timer_running: true,
+                last_started_at: nowIso,
+              }
+            : m,
+        ),
+      );
+
+      const { error } = await supabase
+        .from("matches")
+        .update({
+          timer_running: true,
+          last_started_at: nowIso,
+        })
+        .eq("id", match.id);
+
+      if (error) {
+        setErrorMsg(
+          "Pastikan kolom elapsed_seconds, timer_running, & last_started_at sudah ada di Supabase.",
+        );
+        fetchSessionData(selectedDate);
+      }
+    }
+  };
+
+  const handleOpenLiveScore = (match: MatchWithSets) => {
+    setSelectedLiveMatchId(match.id);
+    setMainTab("LIVE_SCORE");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   const cancelQueuedMatch = async (matchId: string) => {
     await supabase.from("matches").delete().eq("id", matchId);
     fetchSessionData(selectedDate);
@@ -1282,9 +1368,28 @@ export default function JSSMabarApp() {
   };
 
   const finishMatch = async (match: Match) => {
+    const fullMatch =
+      matches.find((m) => m.id === match.id) ?? (match as MatchWithSets);
+    const base = Math.max(0, fullMatch.elapsed_seconds ?? 0);
+    const startedMs =
+      fullMatch.timer_running && fullMatch.last_started_at
+        ? Date.parse(fullMatch.last_started_at)
+        : NaN;
+    const finalElapsed =
+      base +
+      (!Number.isNaN(startedMs)
+        ? Math.max(0, Math.floor((Date.now() - startedMs) / 1000))
+        : 0);
+
     await supabase
       .from("matches")
-      .update({ is_finished: true, status: "FINISHED" })
+      .update({
+        is_finished: true,
+        status: "FINISHED",
+        elapsed_seconds: finalElapsed,
+        timer_running: false,
+        last_started_at: null,
+      })
       .eq("id", match.id);
 
     const matchPlayers = [...match.team_a, ...match.team_b];
@@ -1677,9 +1782,10 @@ export default function JSSMabarApp() {
                 </p>
               )}
             </div>
-                              ) : isAdmin && effectiveMainTab === "LIVE_SCORE" ? (
+          ) : isAdmin && effectiveMainTab === "LIVE_SCORE" ? (
             <LiveScoreLandscape
               activeMatches={activeMatches}
+              initialMatchId={selectedLiveMatchId}
               isAdmin={isAdmin}
               onUpdateScore={handleUpdateScore}
               onFinishSet={handleFinishSet}
@@ -1720,6 +1826,8 @@ export default function JSSMabarApp() {
                   onFinishActive={finishMatch}
                   onUpdateMatch={handleUpdateMatch}
                   onUpdateScore={handleUpdateScore}
+                  onToggleTimer={handleToggleMatchTimer}
+                  onOpenLiveScore={handleOpenLiveScore}
                 />
 
                 {isAdmin && (

@@ -12,6 +12,9 @@ import {
   ArrowRight,
   Sparkles,
   Check,
+  Play,
+  Pause,
+  MonitorPlay,
 } from 'lucide-react';
 import { Player, Match } from '@/types/mabar';
 
@@ -26,6 +29,9 @@ export type MatchWithSets = Match & {
   sets_a?: number | null;
   sets_b?: number | null;
   set_history?: SetRecord[] | null;
+  elapsed_seconds?: number | null;
+  timer_running?: boolean | null;
+  last_started_at?: string | null;
 };
 
 export interface EditableMatchPayload {
@@ -52,15 +58,28 @@ interface CourtBoardProps {
     team: 'A' | 'B',
     delta: 1 | -1,
   ) => Promise<void> | void;
+  onToggleTimer?: (match: MatchWithSets) => Promise<void> | void;
+  onOpenLiveScore?: (match: MatchWithSets) => void;
 }
 
-function formatElapsedTime(startedAt?: string | null, nowMs?: number): string {
-  if (!startedAt || !nowMs) return '00:00';
-  const startMs = new Date(startedAt).getTime();
-  if (Number.isNaN(startMs)) return '00:00';
-  const totalSec = Math.max(0, Math.floor((nowMs - startMs) / 1000));
-  const mins = Math.floor(totalSec / 60);
-  const secs = totalSec % 60;
+export function getMatchElapsedSeconds(
+  match: Pick<
+    MatchWithSets,
+    'elapsed_seconds' | 'timer_running' | 'last_started_at'
+  >,
+  nowMs: number,
+): number {
+  const base = Math.max(0, match.elapsed_seconds ?? 0);
+  if (!match.timer_running || !match.last_started_at) return base;
+  const startMs = Date.parse(match.last_started_at);
+  if (Number.isNaN(startMs)) return base;
+  return base + Math.max(0, Math.floor((nowMs - startMs) / 1000));
+}
+
+export function formatDurationMMSS(totalSec: number): string {
+  const safeSec = Math.max(0, Math.floor(totalSec));
+  const mins = Math.floor(safeSec / 60);
+  const secs = safeSec % 60;
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
@@ -75,8 +94,11 @@ export function CourtBoard({
   onCancelActive,
   onFinishActive,
   onUpdateMatch,
+  onToggleTimer,
+  onOpenLiveScore,
 }: CourtBoardProps) {
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [togglingTimerId, setTogglingTimerId] = useState<string | null>(null);
   const [editingMatch, setEditingMatch] = useState<MatchWithSets | null>(null);
   const [editMatchNum, setEditMatchNum] = useState<number>(1);
   const [editCourtNum, setEditCourtNum] = useState<number | null>(1);
@@ -88,11 +110,24 @@ export function CourtBoard({
   const [savingEdit, setSavingEdit] = useState<boolean>(false);
 
   useEffect(() => {
+    const hasRunningTimer = activeMatches.some((m) => Boolean(m.timer_running));
+    if (!hasRunningTimer) return;
     const interval = setInterval(() => {
       setNowMs(Date.now());
     }, 1000);
     return () => clearInterval(interval);
-  }, []);
+  }, [activeMatches]);
+
+  const handleTimerClick = async (match: MatchWithSets) => {
+    if (!onToggleTimer || togglingTimerId) return;
+    setTogglingTimerId(match.id);
+    try {
+      await onToggleTimer(match);
+      setNowMs(Date.now());
+    } finally {
+      setTogglingTimerId(null);
+    }
+  };
 
   const openEditModal = (m: MatchWithSets) => {
     setEditingMatch(m);
@@ -165,9 +200,11 @@ export function CourtBoard({
             <p className="text-sm font-black text-emerald-100">
               Belum ada pertandingan berjalan di lapangan
             </p>
-            <p className="text-xs font-medium text-emerald-300/80">
-              Spin pemain atau promosikan antrean dari daftar antrean di bawah
-            </p>
+            {isAdmin && (
+              <p className="text-xs font-medium text-emerald-300/80">
+                Spin pemain atau promosikan antrean dari daftar antrean di bawah
+              </p>
+            )}
           </div>
         ) : (
           <div className="space-y-4">
@@ -181,12 +218,16 @@ export function CourtBoard({
                 ? match.set_history
                 : [];
 
+              const isRunning = Boolean(match.timer_running);
+              const elapsedSec = getMatchElapsedSeconds(match, nowMs);
+              const isWarmup = !isRunning && elapsedSec === 0;
+
               return (
                 <div
                   key={match.id}
                   className="p-4 sm:p-5 rounded-[30px] bg-gradient-to-b from-[#134D3C] via-[#0C3328] to-[#071F18] border-2 border-emerald-300/55 border-b-[5px] border-b-[#020B08] shadow-[inset_0_2px_2px_rgba(255,255,255,0.3),0_16px_34px_rgba(0,0,0,0.85)] space-y-4"
                 >
-                  {/* Top Pill Badges + Live Timer */}
+                  {/* Top Pill Badges + Live Timer + Play/Pause */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="px-3.5 py-1 rounded-full bg-gradient-to-b from-emerald-200 via-emerald-400 to-emerald-500 text-black text-xs font-black uppercase tracking-wider border border-emerald-100 border-b-[3px] border-b-emerald-800 shadow-[inset_0_1px_1px_rgba(255,255,255,0.8)]">
@@ -198,16 +239,58 @@ export function CourtBoard({
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/25 border border-emerald-300/60 text-[11px] font-black text-emerald-100 shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)]">
-                        <span className="w-2 h-2 rounded-full bg-emerald-300 animate-ping" />
-                        LIVE
-                      </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {isRunning ? (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/25 border border-emerald-300/60 text-[11px] font-black text-emerald-100 shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)]">
+                          <span className="w-2 h-2 rounded-full bg-emerald-300 animate-ping" />
+                          MAIN
+                        </span>
+                      ) : isWarmup ? (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-300/55 text-[11px] font-black text-amber-200">
+                          <span className="w-2 h-2 rounded-full bg-amber-300" />
+                          PEMANASAN
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-500/25 border border-slate-300/45 text-[11px] font-black text-slate-200">
+                          <span className="w-2 h-2 rounded-full bg-slate-300" />
+                          DIJEDA
+                        </span>
+                      )}
 
                       <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#051812] border border-emerald-400/45 text-xs font-black text-emerald-100 shadow-[inset_0_2px_5px_rgba(0,0,0,0.7)] tabular-nums">
                         <Clock className="w-3.5 h-3.5 text-emerald-300" />
-                        {formatElapsedTime(match.started_at, nowMs)}
+                        {formatDurationMMSS(elapsedSec)}
                       </span>
+
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          disabled={togglingTimerId === match.id}
+                          onClick={() => void handleTimerClick(match)}
+                          title={
+                            isRunning
+                              ? 'Jeda durasi pertandingan'
+                              : 'Mulai / lanjutkan durasi pertandingan'
+                          }
+                          className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-black border border-b-[3px] active:border-b-0 active:translate-y-[1px] transition cursor-pointer disabled:opacity-50 ${
+                            isRunning
+                              ? 'bg-gradient-to-b from-amber-200 via-amber-400 to-amber-500 text-black border-amber-100 border-b-amber-800'
+                              : 'bg-gradient-to-b from-sky-200 via-sky-400 to-sky-500 text-black border-sky-100 border-b-sky-800'
+                          }`}
+                        >
+                          {isRunning ? (
+                            <>
+                              <Pause className="w-3 h-3 fill-current" />
+                              <span>Pause</span>
+                            </>
+                          ) : (
+                            <>
+                              <Play className="w-3 h-3 fill-current" />
+                              <span>Play</span>
+                            </>
+                          )}
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -275,35 +358,50 @@ export function CourtBoard({
 
                   {/* Admin 3D Tactile Control Bar */}
                   {isAdmin && (
-                    <div className="flex items-center gap-2.5 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(match)}
-                        title="Edit pemain atau nomor lapangan"
-                        className="w-11 h-11 rounded-2xl bg-gradient-to-b from-[#2A3B4C] to-[#17222D] hover:brightness-110 border border-slate-300/50 border-b-[4px] border-b-black active:border-b-0 active:translate-y-[2px] text-white flex items-center justify-center shrink-0 transition cursor-pointer shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)]"
-                      >
-                        <Pencil className="w-4 h-4" />
-                      </button>
+                    <div className="space-y-2 pt-1">
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onOpenLiveScore?.(match)}
+                          className="h-11 px-3 rounded-2xl bg-gradient-to-b from-[#FEF08A] via-[#FACC15] to-[#EAB308] hover:brightness-105 text-black font-black text-xs sm:text-sm border border-yellow-100 border-b-[4px] border-b-[#92400E] active:border-b-0 active:translate-y-[2px] transition cursor-pointer flex items-center justify-center gap-1.5 shadow-[inset_0_2px_2px_rgba(255,255,255,0.85),0_8px_20px_rgba(234,179,8,0.35)]"
+                        >
+                          <MonitorPlay className="w-4 h-4 shrink-0" />
+                          <span>Live Score</span>
+                        </button>
 
-                      <button
-                        type="button"
-                        onClick={() => onCancelActive(match)}
-                        title="Batalkan pertandingan ini"
-                        className="w-11 h-11 rounded-2xl bg-gradient-to-b from-[#3E2731] to-[#23151B] hover:from-rose-500/40 border border-rose-300/45 border-b-[4px] border-b-black active:border-b-0 active:translate-y-[2px] text-rose-200 flex items-center justify-center shrink-0 transition cursor-pointer shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)]"
-                      >
-                        <RotateCcw className="w-4 h-4" />
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => onFinishActive(match)}
+                          className="h-11 px-3 rounded-2xl bg-gradient-to-b from-emerald-200 via-emerald-400 to-emerald-500 hover:brightness-105 text-black font-black text-xs sm:text-sm border border-emerald-100 border-b-[4px] border-b-emerald-900 active:border-b-0 active:translate-y-[2px] transition cursor-pointer flex items-center justify-center gap-1.5 shadow-[inset_0_2px_2px_rgba(255,255,255,0.85),0_8px_20px_rgba(16,185,129,0.35)]"
+                        >
+                          <CheckCircle2 className="w-4 h-4 shrink-0" />
+                          <span>
+                            Selesai ({setsA} - {setsB})
+                          </span>
+                        </button>
+                      </div>
 
-                      <button
-                        type="button"
-                        onClick={() => onFinishActive(match)}
-                        className="flex-1 h-11 px-4 rounded-2xl bg-gradient-to-b from-emerald-200 via-emerald-400 to-emerald-500 hover:brightness-105 text-black font-black text-xs sm:text-sm border border-emerald-100 border-b-[4px] border-b-emerald-900 active:border-b-0 active:translate-y-[2px] transition cursor-pointer flex items-center justify-center gap-2 shadow-[inset_0_2px_2px_rgba(255,255,255,0.85),0_8px_20px_rgba(16,185,129,0.35)]"
-                      >
-                        <CheckCircle2 className="w-4 h-4 shrink-0" />
-                        <span>
-                          Selesai Match ({setsA} - {setsB})
-                        </span>
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(match)}
+                          title="Edit pemain atau nomor lapangan"
+                          className="flex-1 h-10 px-3 rounded-2xl bg-gradient-to-b from-[#2A3B4C] to-[#17222D] hover:brightness-110 border border-slate-300/50 border-b-[3px] border-b-black active:border-b-0 active:translate-y-[2px] text-white text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)]"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          <span>Edit Pemain / Lap</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => onCancelActive(match)}
+                          title="Batalkan pertandingan ini"
+                          className="h-10 px-3.5 rounded-2xl bg-gradient-to-b from-[#3E2731] to-[#23151B] hover:from-rose-500/40 border border-rose-300/45 border-b-[3px] border-b-black active:border-b-0 active:translate-y-[2px] text-rose-200 text-xs font-black flex items-center justify-center gap-1.5 shrink-0 transition cursor-pointer shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)]"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          <span>Batal</span>
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
