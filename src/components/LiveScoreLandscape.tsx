@@ -325,13 +325,7 @@ export function LiveScoreLandscape({
                   </div>
 
                   <div className="pointer-events-none relative z-10 flex-1 w-full min-h-0 flex items-center justify-center">
-                    <span
-                      className={`font-black text-[#FF3B4E] drop-shadow-[0_6px_18px_rgba(244,63,94,0.55)] leading-[0.86] tabular-nums tracking-tighter ${
-                        scoreA >= 10
-                          ? 'text-[clamp(6.8rem,46cqw,16.5rem)] sm:text-[clamp(8.5rem,25vw,15.5rem)]'
-                          : 'text-[clamp(8.5rem,58cqw,19.5rem)] sm:text-[clamp(10.5rem,31vw,18.5rem)]'
-                      }`}
-                    >
+                    <span className="font-black text-[#FF3B4E] drop-shadow-[0_6px_18px_rgba(244,63,94,0.55)] leading-[0.86] tabular-nums tracking-tighter text-[clamp(6.8rem,46cqw,16.5rem)] sm:text-[clamp(8.5rem,25vw,15.5rem)]">
                       {scoreA}
                     </span>
                   </div>
@@ -372,13 +366,7 @@ export function LiveScoreLandscape({
                   </div>
 
                   <div className="pointer-events-none relative z-10 flex-1 w-full min-h-0 flex items-center justify-center">
-                    <span
-                      className={`font-black text-[#38BDF8] drop-shadow-[0_6px_18px_rgba(56,189,248,0.55)] leading-[0.86] tabular-nums tracking-tighter ${
-                        scoreB >= 10
-                          ? 'text-[clamp(6.8rem,46cqw,16.5rem)] sm:text-[clamp(8.5rem,25vw,15.5rem)]'
-                          : 'text-[clamp(8.5rem,58cqw,19.5rem)] sm:text-[clamp(10.5rem,31vw,18.5rem)]'
-                      }`}
-                    >
+                    <span className="font-black text-[#38BDF8] drop-shadow-[0_6px_18px_rgba(56,189,248,0.55)] leading-[0.86] tabular-nums tracking-tighter text-[clamp(6.8rem,46cqw,16.5rem)] sm:text-[clamp(8.5rem,25vw,15.5rem)]">
                       {scoreB}
                     </span>
                   </div>
