@@ -305,13 +305,15 @@ export function PlayerRoster({
                       </p>
 
                       <div className="flex items-center gap-1.5 whitespace-nowrap">
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border shadow-inner ${getSkillBubbleStyle(
-                            p.skill_level,
-                          )}`}
-                        >
-                          {formatSkillLabel(p.skill_level)}
-                        </span>
+                        {isAdmin && (
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border shadow-inner ${getSkillBubbleStyle(
+                              p.skill_level,
+                            )}`}
+                          >
+                            {formatSkillLabel(p.skill_level)}
+                          </span>
+                        )}
 
                         <span
                           className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border ${
