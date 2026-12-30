@@ -11,6 +11,9 @@ import {
   Trash2,
   X,
   ArrowLeftRight,
+  Sparkles,
+  CheckCircle2,
+  Clock,
 } from 'lucide-react';
 import { formatSkillLabel, type SkillLevel } from '@/lib/rolling';
 import { Player, getMatchBadge } from '@/types/mabar';
@@ -45,6 +48,8 @@ interface PlayerRosterProps {
   onDeletePlayer: (id: string) => void;
 }
 
+type RosterFilter = 'ALL' | 'PLAYED' | 0 | 1 | 2 | 3 | 4;
+
 export function PlayerRoster({
   totalPlayers,
   sortedDisplayPlayers,
@@ -63,7 +68,7 @@ export function PlayerRoster({
   onUpdatePlayer,
   onDeletePlayer,
 }: PlayerRosterProps) {
-  const [filterCount, setFilterCount] = useState<'ALL' | 0 | 1 | 2 | 3 | 4>('ALL');
+  const [filterCount, setFilterCount] = useState<RosterFilter>('ALL');
   const [editingPlayer, setEditingPlayer] = useState<Player | null>(null);
   const [editName, setEditName] = useState('');
   const [editGender, setEditGender] = useState<'L' | 'P'>('L');
@@ -103,8 +108,39 @@ export function PlayerRoster({
     setEditingPlayer(null);
   };
 
+  // Hitung ringkasan Belum Main vs Sudah Main (di luar yang sudah pulang)
+  const belumMainCount = sortedDisplayPlayers.filter(
+    (p) => p.match_count === 0 && p.status !== 'OUT',
+  ).length;
+  const sudahMainCount = sortedDisplayPlayers.filter(
+    (p) => p.match_count > 0 && p.status !== 'OUT',
+  ).length;
+
+  // Hitung peringkat prioritas giliran berikutnya untuk pemain STANDBY yang belum masuk antrean
+  const turnOrderMap = new Map<string, number>();
+  let nextTurnRank = 1;
+  for (const p of sortedDisplayPlayers) {
+    if (p.status === 'STANDBY' && !queuedPlayerMap.has(p.id)) {
+      turnOrderMap.set(p.id, nextTurnRank);
+      nextTurnRank += 1;
+    }
+  }
+
+  // Kelompokkan pemain untuk tampilan "Semua" agar jelas mana yang belum & mana yang sudah
+  const notPlayedStandby = sortedDisplayPlayers.filter(
+    (p) => p.status === 'STANDBY' && p.match_count === 0,
+  );
+  const playedStandby = sortedDisplayPlayers.filter(
+    (p) => p.status === 'STANDBY' && p.match_count > 0,
+  );
+  const playingOrRest = sortedDisplayPlayers.filter(
+    (p) => p.status === 'PLAYING' || p.status === 'REST',
+  );
+  const outPlayers = sortedDisplayPlayers.filter((p) => p.status === 'OUT');
+
   const filteredPlayers = sortedDisplayPlayers.filter((p) => {
     if (filterCount === 'ALL') return true;
+    if (filterCount === 'PLAYED') return p.match_count >= 1;
     if (filterCount === 4) return p.match_count >= 4;
     return p.match_count === filterCount;
   });
@@ -117,6 +153,183 @@ export function PlayerRoster({
       return 'bg-gradient-to-b from-emerald-500/25 to-emerald-700/15 text-emerald-200 border-emerald-400/45';
     }
     return 'bg-gradient-to-b from-amber-500/25 to-amber-700/15 text-amber-200 border-amber-400/45';
+  };
+
+  const renderPlayerCard = (p: Player) => {
+    const badge = getMatchBadge(p.match_count);
+    const queuedMatchNum = queuedPlayerMap.get(p.id);
+    const turnRank = turnOrderMap.get(p.id);
+    const isUnplayed = p.match_count === 0 && p.status !== 'OUT';
+    const justPlayed =
+      latestMatchNum > 0 &&
+      p.last_played_match === latestMatchNum &&
+      p.status === 'STANDBY';
+
+    let statusText = isUnplayed ? 'Belum main · Siap turun' : 'Siap main';
+    let statusColor = isUnplayed
+      ? 'text-[#FDE047] font-extrabold'
+      : 'text-zinc-300';
+
+    if (p.status === 'PLAYING') {
+      statusText = 'Sedang di Lapangan';
+      statusColor = 'text-emerald-300 font-extrabold';
+    } else if (queuedMatchNum) {
+      statusText = `Di Antrean #${queuedMatchNum}`;
+      statusColor = 'text-[#FDE047] font-extrabold';
+    } else if (p.status === 'REST') {
+      statusText = 'Istirahat';
+      statusColor = 'text-sky-300 font-bold';
+    } else if (p.status === 'OUT') {
+      statusText = 'Pulang';
+      statusColor = 'text-rose-400 font-bold';
+    } else if (justPlayed) {
+      statusText = 'Baru selesai main';
+      statusColor = 'text-amber-300 font-bold';
+    }
+
+    return (
+      <div
+        key={p.id}
+        className={`w-full p-3.5 rounded-[24px] border transition flex items-center justify-between gap-4 ${
+          p.status === 'OUT'
+            ? 'bg-zinc-950/60 border-zinc-800/70 opacity-60'
+            : p.status === 'PLAYING'
+              ? 'bg-gradient-to-r from-emerald-950/55 via-[#0E1816] to-[#0A0C10] border-emerald-400/50 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_8px_20px_rgba(16,185,129,0.12)]'
+              : isUnplayed
+                ? 'bg-gradient-to-r from-[#241F12] via-[#17161B] to-[#0B0C10] border-[#F5B82E]/55 shadow-[inset_0_1px_0_rgba(255,255,255,0.15),0_8px_20px_rgba(245,184,46,0.1)]'
+                : 'bg-gradient-to-b from-[#171923] to-[#0B0C10] border-zinc-700/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_8px_20px_rgba(0,0,0,0.75)]'
+        }`}
+      >
+        {/* Kiri: Nomor Datang 3D + Nama Lengkap Tanpa Terpotong */}
+        <div className="flex items-center gap-3 shrink-0">
+          <div
+            title={`Urutan datang #${p.arrival_order}`}
+            className={`w-10 h-10 rounded-2xl border shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_4px_10px_rgba(0,0,0,0.8)] flex items-center justify-center text-xs font-black shrink-0 ${
+              isUnplayed
+                ? 'bg-gradient-to-b from-[#FDE047] to-[#CA8A04] text-black border-yellow-200'
+                : 'bg-gradient-to-b from-zinc-800 to-black text-white border-zinc-600/80'
+            }`}
+          >
+            #{p.arrival_order}
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex items-center gap-1.5 whitespace-nowrap">
+              <span className="font-black text-sm text-white">{p.name}</span>
+              <span
+                className={`text-xs font-black ${
+                  p.gender === 'P' ? 'text-pink-400' : 'text-[#F5B82E]'
+                }`}
+              >
+                ({p.gender})
+              </span>
+            </div>
+
+            <p className={`text-[11px] whitespace-nowrap ${statusColor}`}>
+              {statusText}
+            </p>
+
+            <div className="flex items-center gap-1.5 whitespace-nowrap">
+              {turnRank !== undefined && (
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${
+                    isUnplayed
+                      ? 'bg-[#FDE047]/20 text-[#FEF08A] border-[#FDE047]/60'
+                      : 'bg-zinc-800/90 text-zinc-200 border-zinc-600/70'
+                  }`}
+                >
+                  Giliran #{turnRank}
+                </span>
+              )}
+
+              {isAdmin && (
+                <span
+                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border shadow-inner ${getSkillBubbleStyle(
+                    p.skill_level,
+                  )}`}
+                >
+                  {formatSkillLabel(p.skill_level)}
+                </span>
+              )}
+
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border ${
+                  p.is_paid
+                    ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/50'
+                    : 'bg-rose-500/20 text-rose-200 border-rose-400/50'
+                }`}
+              >
+                {p.is_paid ? 'Lunas' : 'Belum'}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Kanan: Badge Main + Tombol Aksi 3D */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span
+            className={`px-3 py-1 rounded-full text-[11px] border whitespace-nowrap ${badge.style}`}
+          >
+            {badge.label}
+          </span>
+
+          {isAdmin && (
+            <div className="flex items-center gap-1 ml-1">
+              <button
+                type="button"
+                onClick={() => openEditModal(p)}
+                title="Edit member"
+                className="w-8 h-8 rounded-full bg-gradient-to-b from-zinc-800 to-zinc-950 hover:from-[#FDE047] hover:to-[#EAB308] border border-zinc-600/80 text-zinc-200 hover:text-black flex items-center justify-center transition cursor-pointer shadow"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onToggleRest(p)}
+                disabled={p.status === 'PLAYING' || p.status === 'OUT'}
+                title={
+                  p.status === 'REST' ? 'Aktifkan kembali' : 'Istirahat'
+                }
+                className={`w-8 h-8 rounded-full border flex items-center justify-center transition cursor-pointer disabled:opacity-30 shadow ${
+                  p.status === 'REST'
+                    ? 'bg-sky-400 text-black border-sky-200'
+                    : 'bg-gradient-to-b from-zinc-800 to-zinc-950 border-zinc-600/80 text-zinc-200 hover:border-sky-400'
+                }`}
+              >
+                {p.status === 'REST' ? (
+                  <Play className="w-3.5 h-3.5" />
+                ) : (
+                  <Pause className="w-3.5 h-3.5" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onToggleHome(p)}
+                title={p.status === 'OUT' ? 'Kembali main' : 'Tandai pulang'}
+                className={`w-8 h-8 rounded-full border flex items-center justify-center transition cursor-pointer shadow ${
+                  p.status === 'OUT'
+                    ? 'bg-rose-500 text-white border-rose-300'
+                    : 'bg-gradient-to-b from-zinc-800 to-zinc-950 border-zinc-600/80 text-rose-300 hover:border-rose-400'
+                }`}
+              >
+                <LogOut className="w-3.5 h-3.5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onDeletePlayer(p.id)}
+                title="Hapus member"
+                className="w-8 h-8 rounded-full bg-gradient-to-b from-zinc-800 to-zinc-950 hover:bg-rose-500/30 border border-zinc-600/80 text-zinc-300 hover:text-rose-300 flex items-center justify-center transition cursor-pointer shadow"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
   };
 
   return (
@@ -136,6 +349,67 @@ export function PlayerRoster({
         </span>
       </div>
 
+      {/* Ringkasan Cepat: Belum Main vs Sudah Main */}
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => setFilterCount(filterCount === 0 ? 'ALL' : 0)}
+          className={`px-3 py-2 rounded-2xl border text-left transition cursor-pointer flex items-center justify-between gap-2 ${
+            filterCount === 0
+              ? 'bg-gradient-to-b from-[#FDE047] to-[#EAB308] text-black border-yellow-100 shadow-[0_6px_16px_rgba(245,184,46,0.35)]'
+              : 'bg-gradient-to-b from-[#231F14] to-[#111218] text-white border-[#F5B82E]/45 hover:border-[#FDE047]'
+          }`}
+        >
+          <span className="flex items-center gap-1.5 text-[11px] font-black">
+            <Sparkles
+              className={`w-3.5 h-3.5 shrink-0 ${
+                filterCount === 0 ? 'text-black' : 'text-[#FDE047]'
+              }`}
+            />
+            Belum Main (0x)
+          </span>
+          <span
+            className={`px-2 py-0.5 rounded-full text-xs font-black ${
+              filterCount === 0
+                ? 'bg-black/20 text-black'
+                : 'bg-[#FDE047]/20 text-[#FEF08A]'
+            }`}
+          >
+            {belumMainCount}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            setFilterCount(filterCount === 'PLAYED' ? 'ALL' : 'PLAYED')
+          }
+          className={`px-3 py-2 rounded-2xl border text-left transition cursor-pointer flex items-center justify-between gap-2 ${
+            filterCount === 'PLAYED'
+              ? 'bg-gradient-to-b from-emerald-300 to-emerald-500 text-black border-emerald-100 shadow-[0_6px_16px_rgba(16,185,129,0.35)]'
+              : 'bg-gradient-to-b from-[#13221D] to-[#101319] text-white border-emerald-500/40 hover:border-emerald-300'
+          }`}
+        >
+          <span className="flex items-center gap-1.5 text-[11px] font-black">
+            <CheckCircle2
+              className={`w-3.5 h-3.5 shrink-0 ${
+                filterCount === 'PLAYED' ? 'text-black' : 'text-emerald-300'
+              }`}
+            />
+            Sudah Main (1x+)
+          </span>
+          <span
+            className={`px-2 py-0.5 rounded-full text-xs font-black ${
+              filterCount === 'PLAYED'
+                ? 'bg-black/20 text-black'
+                : 'bg-emerald-500/20 text-emerald-200'
+            }`}
+          >
+            {sudahMainCount}
+          </span>
+        </button>
+      </div>
+
       {/* Filter Bubble Pills (Scroll Samping) */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5">
         {(
@@ -148,7 +422,12 @@ export function PlayerRoster({
             {
               id: 0,
               label: '0x Belum',
-              activeStyle: 'bg-white text-black border-white',
+              activeStyle: 'bg-[#FDE047] text-black border-yellow-100',
+            },
+            {
+              id: 'PLAYED',
+              label: '1x+ Sudah',
+              activeStyle: 'bg-emerald-400 text-black border-emerald-200',
             },
             {
               id: 1,
@@ -239,165 +518,73 @@ export function PlayerRoster({
         </p>
       ) : (
         <div className="w-full max-h-[540px] overflow-y-scroll overflow-x-scroll rounded-2xl border border-zinc-800/90 bg-black/50 p-2">
-          <div className="min-w-full w-max space-y-2.5">
-            {filteredPlayers.map((p) => {
-              const badge = getMatchBadge(p.match_count);
-              const queuedMatchNum = queuedPlayerMap.get(p.id);
-              const justPlayed =
-                latestMatchNum > 0 &&
-                p.last_played_match === latestMatchNum &&
-                p.status === 'STANDBY';
-
-              let statusText = 'Siap main';
-              let statusColor = 'text-zinc-300';
-              if (p.status === 'PLAYING') {
-                statusText = 'Sedang di Lapangan';
-                statusColor = 'text-emerald-300 font-extrabold';
-              } else if (queuedMatchNum) {
-                statusText = `Di Antrean #${queuedMatchNum}`;
-                statusColor = 'text-[#FDE047] font-extrabold';
-              } else if (p.status === 'REST') {
-                statusText = 'Istirahat';
-                statusColor = 'text-sky-300 font-bold';
-              } else if (p.status === 'OUT') {
-                statusText = 'Pulang';
-                statusColor = 'text-rose-400 font-bold';
-              } else if (justPlayed) {
-                statusText = 'Baru selesai main';
-                statusColor = 'text-amber-300 font-bold';
-              }
-
-              return (
-                <div
-                  key={p.id}
-                  className={`w-full p-3.5 rounded-[24px] border transition flex items-center justify-between gap-4 ${
-                    p.status === 'OUT'
-                      ? 'bg-zinc-950/60 border-zinc-800/70 opacity-60'
-                      : p.status === 'PLAYING'
-                      ? 'bg-gradient-to-r from-emerald-950/55 via-[#0E1816] to-[#0A0C10] border-emerald-400/50 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_8px_20px_rgba(16,185,129,0.12)]'
-                      : 'bg-gradient-to-b from-[#171923] to-[#0B0C10] border-zinc-700/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_8px_20px_rgba(0,0,0,0.75)]'
-                  }`}
-                >
-                  {/* Kiri: Nomor Urut 3D + Nama Lengkap Tanpa Terpotong */}
-                  <div className="flex items-center gap-3 shrink-0">
-                    <div className="w-10 h-10 rounded-2xl bg-gradient-to-b from-zinc-800 to-black border border-zinc-600/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_4px_10px_rgba(0,0,0,0.8)] flex items-center justify-center text-xs font-black text-white shrink-0">
-                      #{p.arrival_order}
+          <div className="min-w-full w-max space-y-3">
+            {filterCount === 'ALL' ? (
+              <>
+                {/* Grup 1: Belum Main (0x) - Prioritas Teratas */}
+                {notPlayedStandby.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="sticky top-0 z-10 px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#2D2510] via-[#1C1914] to-[#121318] border border-[#F5B82E]/50 flex items-center gap-2 text-[11px] font-black text-[#FEF08A] whitespace-nowrap shadow">
+                      <Sparkles className="w-3.5 h-3.5 text-[#FDE047] shrink-0" />
+                      <span>
+                        PRIORITAS · BELUM MAIN ({notPlayedStandby.length})
+                      </span>
                     </div>
-
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-1.5 whitespace-nowrap">
-                        <span className="font-black text-sm text-white">
-                          {p.name}
-                        </span>
-                        <span
-                          className={`text-xs font-black ${
-                            p.gender === 'P' ? 'text-pink-400' : 'text-[#F5B82E]'
-                          }`}
-                        >
-                          ({p.gender})
-                        </span>
-                      </div>
-
-                      <p
-                        className={`text-[11px] whitespace-nowrap ${statusColor}`}
-                      >
-                        {statusText}
-                      </p>
-
-                      <div className="flex items-center gap-1.5 whitespace-nowrap">
-                        {isAdmin && (
-                          <span
-                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border shadow-inner ${getSkillBubbleStyle(
-                              p.skill_level,
-                            )}`}
-                          >
-                            {formatSkillLabel(p.skill_level)}
-                          </span>
-                        )}
-
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border ${
-                            p.is_paid
-                              ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/50'
-                              : 'bg-rose-500/20 text-rose-200 border-rose-400/50'
-                          }`}
-                        >
-                          {p.is_paid ? 'Lunas' : 'Belum'}
-                        </span>
-                      </div>
+                    <div className="space-y-2">
+                      {notPlayedStandby.map(renderPlayerCard)}
                     </div>
                   </div>
+                )}
 
-                  {/* Kanan: Badge Main + Tombol Aksi 3D */}
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span
-                      className={`px-3 py-1 rounded-full text-[11px] border whitespace-nowrap ${badge.style}`}
-                    >
-                      {badge.label}
-                    </span>
-
-                    {isAdmin && (
-                      <div className="flex items-center gap-1 ml-1">
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(p)}
-                          title="Edit member"
-                          className="w-8 h-8 rounded-full bg-gradient-to-b from-zinc-800 to-zinc-950 hover:from-[#FDE047] hover:to-[#EAB308] border border-zinc-600/80 text-zinc-200 hover:text-black flex items-center justify-center transition cursor-pointer shadow"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => onToggleRest(p)}
-                          disabled={p.status === 'PLAYING' || p.status === 'OUT'}
-                          title={
-                            p.status === 'REST'
-                              ? 'Aktifkan kembali'
-                              : 'Istirahat'
-                          }
-                          className={`w-8 h-8 rounded-full border flex items-center justify-center transition cursor-pointer disabled:opacity-30 shadow ${
-                            p.status === 'REST'
-                              ? 'bg-sky-400 text-black border-sky-200'
-                              : 'bg-gradient-to-b from-zinc-800 to-zinc-950 border-zinc-600/80 text-zinc-200 hover:border-sky-400'
-                          }`}
-                        >
-                          {p.status === 'REST' ? (
-                            <Play className="w-3.5 h-3.5" />
-                          ) : (
-                            <Pause className="w-3.5 h-3.5" />
-                          )}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => onToggleHome(p)}
-                          title={
-                            p.status === 'OUT' ? 'Kembali main' : 'Tandai pulang'
-                          }
-                          className={`w-8 h-8 rounded-full border flex items-center justify-center transition cursor-pointer shadow ${
-                            p.status === 'OUT'
-                              ? 'bg-rose-500 text-white border-rose-300'
-                              : 'bg-gradient-to-b from-zinc-800 to-zinc-950 border-zinc-600/80 text-rose-300 hover:border-rose-400'
-                          }`}
-                        >
-                          <LogOut className="w-3.5 h-3.5" />
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => onDeletePlayer(p.id)}
-                          title="Hapus member"
-                          className="w-8 h-8 rounded-full bg-gradient-to-b from-zinc-800 to-zinc-950 hover:bg-rose-500/30 border border-zinc-600/80 text-zinc-300 hover:text-rose-300 flex items-center justify-center transition cursor-pointer shadow"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    )}
+                {/* Grup 2: Sudah Main (1x+) - Urutan Giliran Berikutnya */}
+                {playedStandby.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="sticky top-0 z-10 px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#11241E] via-[#13191D] to-[#121318] border border-emerald-400/40 flex items-center gap-2 text-[11px] font-black text-emerald-200 whitespace-nowrap shadow">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                      <span>
+                        SUDAH MAIN · URUTAN GILIRAN BERIKUTNYA (
+                        {playedStandby.length})
+                      </span>
+                    </div>
+                    <div className="space-y-2">
+                      {playedStandby.map(renderPlayerCard)}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
+                )}
+
+                {/* Grup 3: Sedang di Lapangan / Istirahat */}
+                {playingOrRest.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="sticky top-0 z-10 px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#122236] via-[#131722] to-[#121318] border border-sky-400/35 flex items-center gap-2 text-[11px] font-black text-sky-200 whitespace-nowrap shadow">
+                      <Clock className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                      <span>
+                        SEDANG MAIN / ISTIRAHAT ({playingOrRest.length})
+                      </span>
+                    </div>
+                    <div className="space-y-2">
+                      {playingOrRest.map(renderPlayerCard)}
+                    </div>
+                  </div>
+                )}
+
+                {/* Grup 4: Sudah Pulang */}
+                {outPlayers.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="sticky top-0 z-10 px-3 py-1.5 rounded-xl bg-zinc-900/95 border border-zinc-700/70 flex items-center gap-2 text-[11px] font-black text-zinc-400 whitespace-nowrap">
+                      <LogOut className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                      <span>SUDAH PULANG ({outPlayers.length})</span>
+                    </div>
+                    <div className="space-y-2">
+                      {outPlayers.map(renderPlayerCard)}
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="space-y-2">
+                {filteredPlayers.map(renderPlayerCard)}
+              </div>
+            )}
           </div>
         </div>
       )}

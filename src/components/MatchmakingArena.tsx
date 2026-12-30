@@ -8,6 +8,7 @@ import {
   ListOrdered,
   Play,
   Scale,
+  Loader2,
 } from 'lucide-react';
 import {
   formatCategoryLabel,
@@ -41,6 +42,7 @@ interface MatchmakingArenaProps {
   onReqB2Change: (id: string) => void;
   spinCount: number;
   isSpinning: boolean;
+  isSubmitting?: boolean;
   spinResult: SpinResult | null;
   errorMsg: string;
   selectedCourt: number | null;
@@ -74,6 +76,7 @@ export function MatchmakingArena({
   onReqB2Change,
   spinCount,
   isSpinning,
+  isSubmitting = false,
   spinResult,
   errorMsg,
   selectedCourt,
@@ -534,8 +537,9 @@ export function MatchmakingArena({
                     <button
                       key={courtNum}
                       type="button"
+                      disabled={isSubmitting}
                       onClick={() => onSelectCourt(courtNum)}
-                      className={`px-3.5 py-1.5 rounded-full text-xs font-black border transition cursor-pointer whitespace-nowrap ${
+                      className={`px-3.5 py-1.5 rounded-full text-xs font-black border transition cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed ${
                         isSelected
                           ? 'bg-gradient-to-b from-[#FEF08A] to-[#EAB308] text-black border-yellow-200 shadow-[0_0_12px_rgba(245,184,46,0.45)]'
                           : busy
@@ -556,8 +560,8 @@ export function MatchmakingArena({
               <button
                 type="button"
                 onClick={onSpin}
-                disabled={isSpinning}
-                className="flex-1 min-w-[140px] flex items-center justify-center gap-2 py-3.5 px-5 rounded-full bg-gradient-to-b from-[#FEF08A] via-[#FACC15] to-[#EAB308] hover:brightness-105 text-black font-black text-sm border border-yellow-200 border-b-4 border-b-[#92400E] active:border-b-0 active:translate-y-[2px] shadow-[inset_0_1px_1px_rgba(255,255,255,0.8),0_10px_25px_rgba(245,184,46,0.38)] transition cursor-pointer"
+                disabled={isSpinning || isSubmitting}
+                className="flex-1 min-w-[140px] flex items-center justify-center gap-2 py-3.5 px-5 rounded-full bg-gradient-to-b from-[#FEF08A] via-[#FACC15] to-[#EAB308] hover:brightness-105 text-black font-black text-sm border border-yellow-200 border-b-4 border-b-[#92400E] active:border-b-0 active:translate-y-[2px] shadow-[inset_0_1px_1px_rgba(255,255,255,0.8),0_10px_25px_rgba(245,184,46,0.38)] transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Shuffle className="w-4 h-4" />
                 {spinResult
@@ -570,8 +574,8 @@ export function MatchmakingArena({
               <button
                 type="button"
                 onClick={onApplyRequest}
-                disabled={isSpinning}
-                className="flex-1 min-w-[140px] flex items-center justify-center gap-2 py-3.5 px-5 rounded-full bg-gradient-to-b from-[#FEF08A] via-[#FACC15] to-[#EAB308] hover:brightness-105 text-black font-black text-sm border border-yellow-200 border-b-4 border-b-[#92400E] active:border-b-0 active:translate-y-[2px] shadow-[inset_0_1px_1px_rgba(255,255,255,0.8),0_10px_25px_rgba(245,184,46,0.38)] transition cursor-pointer"
+                disabled={isSpinning || isSubmitting}
+                className="flex-1 min-w-[140px] flex items-center justify-center gap-2 py-3.5 px-5 rounded-full bg-gradient-to-b from-[#FEF08A] via-[#FACC15] to-[#EAB308] hover:brightness-105 text-black font-black text-sm border border-yellow-200 border-b-4 border-b-[#92400E] active:border-b-0 active:translate-y-[2px] shadow-[inset_0_1px_1px_rgba(255,255,255,0.8),0_10px_25px_rgba(245,184,46,0.38)] transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Swords className="w-4 h-4" />
                 Pasang Request
@@ -583,19 +587,33 @@ export function MatchmakingArena({
                 <button
                   type="button"
                   onClick={onQueueMatch}
-                  className="flex-1 min-w-[140px] flex items-center justify-center gap-2 py-3.5 px-5 rounded-full bg-gradient-to-b from-[#2E3752] to-[#1B2133] hover:from-[#3A4566] border-2 border-[#FDE047] border-b-4 border-b-black active:translate-y-[2px] text-[#FDE047] font-black text-sm transition cursor-pointer shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)]"
+                  disabled={isSubmitting}
+                  className="flex-1 min-w-[140px] flex items-center justify-center gap-2 py-3.5 px-5 rounded-full bg-gradient-to-b from-[#2E3752] to-[#1B2133] hover:from-[#3A4566] border-2 border-[#FDE047] border-b-4 border-b-black active:translate-y-[2px] text-[#FDE047] font-black text-sm transition cursor-pointer shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)] disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  <ListOrdered className="w-4 h-4" />
-                  + Masuk Antrean
+                  {isSubmitting ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <ListOrdered className="w-4 h-4" />
+                  )}
+                  {isSubmitting ? 'Menyimpan...' : '+ Masuk Antrean'}
                 </button>
 
                 <button
                   type="button"
                   onClick={onStartMatch}
-                  className="flex-1 min-w-[140px] flex items-center justify-center gap-2 py-3.5 px-5 rounded-full bg-gradient-to-b from-white to-slate-200 hover:brightness-105 text-black font-black text-sm border border-white border-b-4 border-b-slate-500 active:border-b-0 active:translate-y-[2px] shadow-[inset_0_1px_1px_rgba(255,255,255,0.9),0_10px_25px_rgba(255,255,255,0.28)] transition cursor-pointer"
+                  disabled={isSubmitting}
+                  className="flex-1 min-w-[140px] flex items-center justify-center gap-2 py-3.5 px-5 rounded-full bg-gradient-to-b from-white to-slate-200 hover:brightness-105 text-black font-black text-sm border border-white border-b-4 border-b-slate-500 active:border-b-0 active:translate-y-[2px] shadow-[inset_0_1px_1px_rgba(255,255,255,0.9),0_10px_25px_rgba(255,255,255,0.28)] transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  <Play className="w-4 h-4" />
-                  {selectedCourt ? `Mulai Lap. ${selectedCourt}` : 'Mulai Match'}
+                  {isSubmitting ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Play className="w-4 h-4" />
+                  )}
+                  {isSubmitting
+                    ? 'Memulai...'
+                    : selectedCourt
+                    ? `Mulai Lap. ${selectedCourt}`
+                    : 'Mulai Match'}
                 </button>
               </>
             )}

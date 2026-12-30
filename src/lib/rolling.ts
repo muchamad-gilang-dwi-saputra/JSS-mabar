@@ -42,6 +42,61 @@ export function detectCategoryFromTeams(
   return 'AUTO';
 }
 
+function getCooldownIds(
+  players: Player[],
+  nonQueuedMatches: Match[],
+): Set<string> {
+  const finishedMatches = nonQueuedMatches
+    .filter((m) => m.status === 'FINISHED')
+    .sort((a, b) => b.match_number - a.match_number);
+
+  const playingCount = nonQueuedMatches.filter(
+    (m) => m.status === 'PLAYING',
+  ).length;
+
+  const cooldown = new Set<string>();
+
+  if (finishedMatches.length === 0) {
+    const maxLastPlayed = Math.max(
+      0,
+      ...players.map((p) => p.last_played_match ?? 0),
+    );
+    if (maxLastPlayed > 0) {
+      for (const p of players) {
+        if ((p.last_played_match ?? 0) === maxLastPlayed) {
+          cooldown.add(p.id);
+        }
+      }
+    }
+    return cooldown;
+  }
+
+  const recentWindow = Math.min(
+    finishedMatches.length,
+    Math.max(1, playingCount),
+  );
+  const recentMatches = finishedMatches.slice(0, recentWindow);
+  const minRecentMatchNum =
+    recentMatches[recentMatches.length - 1].match_number;
+
+  for (const m of recentMatches) {
+    for (const p of [...m.team_a, ...m.team_b]) {
+      cooldown.add(p.id);
+    }
+  }
+
+  for (const p of players) {
+    if (
+      typeof p.last_played_match === 'number' &&
+      p.last_played_match >= minRecentMatchNum
+    ) {
+      cooldown.add(p.id);
+    }
+  }
+
+  return cooldown;
+}
+
 export function sortByPriority(
   players: Player[],
   latestMatchNum: number,
@@ -71,26 +126,46 @@ function shuffleArray<T>(items: T[]): T[] {
   return arr;
 }
 
-function prioritizeForRandom(
+function buildRotationalPool(
   players: Player[],
-  latestMatchNum: number,
+  nonQueuedMatches: Match[],
 ): Player[] {
-  const sorted = sortByPriority(players, latestMatchNum);
-  const grouped = new Map<string, Player[]>();
+  const standby = players.filter((p) => p.status === 'STANDBY');
+  const cooldownIds = getCooldownIds(standby, nonQueuedMatches);
 
-  for (const p of sorted) {
-    const justPlayed =
-      latestMatchNum > 0 && p.last_played_match === latestMatchNum ? 1 : 0;
-    const key = `${p.match_count}-${justPlayed}`;
-    const bucket = grouped.get(key) ?? [];
-    bucket.push(p);
-    grouped.set(key, bucket);
+  const byMatchCount = new Map<number, Player[]>();
+  for (const p of standby) {
+    const count = Math.max(0, p.match_count ?? 0);
+    const list = byMatchCount.get(count) ?? [];
+    list.push(p);
+    byMatchCount.set(count, list);
   }
 
+  const sortedCounts = Array.from(byMatchCount.keys()).sort((a, b) => a - b);
   const result: Player[] = [];
-  for (const bucket of grouped.values()) {
-    result.push(...shuffleArray(bucket));
+
+  for (const count of sortedCounts) {
+    const group = byMatchCount.get(count) ?? [];
+
+    if (count === 0) {
+      // Putaran ke-1: urut ketat sesuai urutan input awal (arrival_order)
+      result.push(
+        ...[...group].sort((a, b) => a.arrival_order - b.arrival_order),
+      );
+    } else {
+      // Putaran ke-2 dan seterusnya: acak (random) pemain yang sudah istirahat,
+      // sementara yang baru selesai main ditahan di urutan belakang kelompoknya
+      const rested = group.filter((p) => !cooldownIds.has(p.id));
+      const justFinished = shuffleArray(
+        group.filter((p) => cooldownIds.has(p.id)),
+      ).sort(
+        (a, b) => (a.last_played_match ?? 0) - (b.last_played_match ?? 0),
+      );
+
+      result.push(...shuffleArray(rested), ...justFinished);
+    }
   }
+
   return result;
 }
 
@@ -132,7 +207,6 @@ function splitFourByCategory(
     };
   }
 
-  // AUTO: ambil 4 teratas, susun rapi jika 2L + 2P
   if (pool.length < 4) return null;
   const top4 = pool.slice(0, 4);
   const topMales = top4.filter((p) => p.gender === 'L');
@@ -187,7 +261,6 @@ function generateBalancedSkillMatch(
   const byLevel = (lvl: SkillLevel) =>
     pool.filter((p) => (p.skill_level ?? 'INTERMEDIATE') === lvl);
 
-  // 1. Level Tim A dan Tim B sama-sama dipilih spesifik (misal Beginner vs Beginner, atau Intermediate vs Beginner)
   if (skillTeamA !== 'ANY' && skillTeamB !== 'ANY') {
     if (skillTeamA === skillTeamB) {
       const samePool = byLevel(skillTeamA);
@@ -231,7 +304,6 @@ function generateBalancedSkillMatch(
     };
   }
 
-  // 2. Salah satu tim spesifik level, tim lawan bebas (ANY)
   if (skillTeamA !== 'ANY' && skillTeamB === 'ANY') {
     const poolA = byLevel(skillTeamA);
     const teamA = pickTeamOfTwo(poolA, category);
@@ -280,7 +352,6 @@ function generateBalancedSkillMatch(
     };
   }
 
-  // 3. Seimbang Otomatis (ANY vs ANY): cari pasangan 2v2 dari kandidat prioritas dengan selisih bobot skill terkecil
   const candidates = pool.slice(0, Math.min(pool.length, 8));
   let bestSplit: {
     teamA: Player[];
@@ -294,7 +365,12 @@ function generateBalancedSkillMatch(
     for (let j = i + 1; j < candidates.length - 2; j++) {
       for (let k = j + 1; k < candidates.length - 1; k++) {
         for (let l = k + 1; l < candidates.length; l++) {
-          const four = [candidates[i], candidates[j], candidates[k], candidates[l]];
+          const four = [
+            candidates[i],
+            candidates[j],
+            candidates[k],
+            candidates[l],
+          ];
           const pairings: [Player[], Player[]][] = [
             [
               [four[0], four[1]],
@@ -314,8 +390,12 @@ function generateBalancedSkillMatch(
             const detected = detectCategoryFromTeams(tA, tB);
             if (category !== 'AUTO' && detected !== category) continue;
 
-            const wA = getSkillWeight(tA[0].skill_level) + getSkillWeight(tA[1].skill_level);
-            const wB = getSkillWeight(tB[0].skill_level) + getSkillWeight(tB[1].skill_level);
+            const wA =
+              getSkillWeight(tA[0].skill_level) +
+              getSkillWeight(tA[1].skill_level);
+            const wB =
+              getSkillWeight(tB[0].skill_level) +
+              getSkillWeight(tB[1].skill_level);
             const diff = Math.abs(wA - wB);
             const matchSum = four.reduce((acc, p) => acc + p.match_count, 0);
 
@@ -377,26 +457,16 @@ export function generateSpinMatch(
     );
   }
 
-  const latestMatchNum =
-    nonQueuedMatches.length > 0
-      ? Math.max(...nonQueuedMatches.map((m) => m.match_number))
-      : 0;
+  const orderedPool = buildRotationalPool(availableStandby, nonQueuedMatches);
 
   if (spinMode === 'SKILL') {
-    const prioritizedPool = prioritizeForRandom(availableStandby, latestMatchNum);
     return generateBalancedSkillMatch(
-      prioritizedPool,
+      orderedPool,
       category,
       skillTeamA,
       skillTeamB,
     );
   }
-
-  // Match #1: urut sesuai arrival_order; Match selanjutnya: acak adil berdasarkan jumlah main
-  const isFirstMatch = nonQueuedMatches.length === 0;
-  const orderedPool = isFirstMatch
-    ? [...availableStandby].sort((a, b) => a.arrival_order - b.arrival_order)
-    : prioritizeForRandom(availableStandby, latestMatchNum);
 
   const split = splitFourByCategory(orderedPool, category);
   if (!split) {

@@ -78,24 +78,11 @@ export function LiveScoreLandscape({
     activeMatches[0] ??
     null;
 
-  const toggleLandscape = async () => {
+  const toggleLandscape = () => {
     const next = !rotated;
     setRotated(next);
     if (!next) {
       setManualMatchId(null);
-    }
-    try {
-      const orientation = screen.orientation as ScreenOrientation & {
-        lock?: (mode: 'landscape' | 'portrait') => Promise<void>;
-        unlock?: () => void;
-      };
-      if (next && orientation?.lock) {
-        await orientation.lock('landscape');
-      } else if (!next && orientation?.unlock) {
-        orientation.unlock();
-      }
-    } catch {
-      // Fallback CSS tetap aktif
     }
   };
 
@@ -122,8 +109,7 @@ export function LiveScoreLandscape({
     if (!isAdmin || !currentMatch) return;
 
     const now = Date.now();
-    // Filter ghost touch / double-tap berlebih di bawah 140ms
-    if (now - lastTapRef.current[team] < 140) return;
+    if (now - lastTapRef.current[team] < 80) return;
     lastTapRef.current[team] = now;
 
     const matchId = currentMatch.id;
@@ -150,7 +136,7 @@ export function LiveScoreLandscape({
     }
     clearTimersRef.current[matchId] = setTimeout(() => {
       clearLocalScoreCache(matchId);
-    }, 1800);
+    }, 2500);
 
     void onUpdateScore(
       { ...currentMatch, score_a: baseA, score_b: baseB },
@@ -165,16 +151,22 @@ export function LiveScoreLandscape({
   ) => {
     if (!isAdmin || !currentMatch || busyAction) return;
     setBusyAction(actionKey);
+    const latestMatchSnapshot: MatchWithSets = {
+      ...currentMatch,
+      score_a: scoreA,
+      score_b: scoreB,
+    };
     clearLocalScoreCache(currentMatch.id);
     try {
-      await handler(currentMatch);
+      await handler(latestMatchSnapshot);
     } finally {
       setBusyAction(null);
     }
   };
 
-  const stageStyle: React.CSSProperties | undefined =
-    rotated && viewport.w > 0 && viewport.h > 0
+  const isPortraitViewport = viewport.w > 0 && viewport.h > viewport.w;
+  const stageStyle: React.CSSProperties | undefined = rotated
+    ? isPortraitViewport
       ? {
           position: 'fixed',
           top: '50%',
@@ -185,7 +177,14 @@ export function LiveScoreLandscape({
           transformOrigin: 'center center',
           zIndex: 70,
         }
-      : undefined;
+      : {
+          position: 'fixed',
+          inset: 0,
+          width: '100%',
+          height: '100%',
+          zIndex: 70,
+        }
+    : undefined;
 
   const teamALabel =
     currentMatch?.team_a.map((p) => p.name).join(' & ') || 'Tim A';
@@ -194,9 +193,6 @@ export function LiveScoreLandscape({
   const setNum = currentMatch?.set_number ?? 1;
   const setsA = currentMatch?.sets_a ?? 0;
   const setsB = currentMatch?.sets_b ?? 0;
-  const history = Array.isArray(currentMatch?.set_history)
-    ? currentMatch.set_history
-    : [];
 
   const serverA = currentMatch?.score_a ?? 0;
   const serverB = currentMatch?.score_b ?? 0;
@@ -240,212 +236,202 @@ export function LiveScoreLandscape({
       {rotated && (
         <div
           style={stageStyle}
-          className="bg-[radial-gradient(ellipse_at_top,#171F36_0%,#080B12_55%,#04060A_100%)] text-white p-2 sm:p-3 flex flex-col gap-2 select-none overflow-hidden"
+          className="bg-[#06080E] text-white p-1.5 sm:p-2 flex flex-col gap-1.5 select-none overflow-hidden"
         >
-          {/* Main 3D Glossy Bubble Frame */}
-          <div className="flex-1 min-h-0 rounded-[30px] bg-gradient-to-b from-[#1A2133] via-[#101522] to-[#090C14] border-2 border-slate-400/40 border-b-[6px] border-b-black shadow-[inset_0_2px_3px_rgba(255,255,255,0.24),0_22px_50px_rgba(0,0,0,0.95)] p-2.5 sm:p-3.5 flex flex-col gap-2.5">
-            {/* Header Bar 3D Pills */}
-            <div className="flex items-center justify-between gap-2 shrink-0 flex-wrap">
-              <div className="flex items-center gap-1.5 overflow-x-auto">
-                {activeMatches.map((m, idx) => {
-                  const active = currentMatch?.id === m.id;
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => setManualMatchId(m.id)}
-                      className={`touch-manipulation px-3 py-1 rounded-full text-[11px] font-black whitespace-nowrap border border-b-[3px] border-b-black active:border-b-0 active:translate-y-[1px] transition cursor-pointer ${
-                        active
-                          ? 'bg-gradient-to-b from-rose-400/45 via-rose-600/40 to-rose-900/55 border-rose-300/70 text-rose-100 shadow-[inset_0_1px_1px_rgba(255,255,255,0.35)]'
-                          : 'bg-gradient-to-b from-[#262E45] to-[#161B29] border-slate-400/40 text-slate-200 shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)]'
-                      }`}
-                    >
-                      {active ? '● ' : ''}LIVE · LAP. {m.court_number ?? idx + 1}
-                    </button>
-                  );
-                })}
-                {currentMatch && (
-                  <span className="px-3 py-1 rounded-full text-[11px] font-extrabold bg-gradient-to-b from-[#232B40] to-[#141826] border border-slate-400/35 border-b-[3px] border-b-black text-slate-200 whitespace-nowrap shadow-[inset_0_1px_1px_rgba(255,255,255,0.18)]">
-                    Partai #{currentMatch.match_number}
-                    {currentMatch.category ? ` · ${currentMatch.category}` : ''}
-                  </span>
-                )}
-              </div>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                {isAdmin && currentMatch && (
+          {/* Bar Atas Tunggal: Info Lapangan + Badge SET Aktif + Tombol Aksi */}
+          <div className="flex items-center justify-between gap-1.5 shrink-0 px-0.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto min-w-0">
+              {activeMatches.map((m, idx) => {
+                const active = currentMatch?.id === m.id;
+                return (
                   <button
+                    key={m.id}
                     type="button"
-                    disabled={busyAction !== null}
-                    onClick={() => void handleMatchAction('swap', onSwapSides)}
-                    className="touch-manipulation inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-black bg-gradient-to-b from-sky-200 via-sky-400 to-sky-500 text-black border border-sky-100 border-b-[3px] border-b-sky-950 active:border-b-0 active:translate-y-[1px] hover:brightness-105 transition cursor-pointer shadow-[inset_0_1px_1px_rgba(255,255,255,0.85)]"
+                    onClick={() => setManualMatchId(m.id)}
+                    className={`touch-manipulation px-2.5 py-1 rounded-full text-[10px] sm:text-[11px] font-black whitespace-nowrap border border-b-[3px] border-b-black active:border-b-0 active:translate-y-[1px] transition cursor-pointer ${
+                      active
+                        ? 'bg-gradient-to-b from-rose-400/50 via-rose-600/45 to-rose-900/60 border-rose-300/75 text-rose-100 shadow-[inset_0_1px_1px_rgba(255,255,255,0.35)]'
+                        : 'bg-gradient-to-b from-[#262E45] to-[#161B29] border-slate-400/40 text-slate-200 shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)]'
+                    }`}
                   >
-                    <ArrowLeftRight className="w-3.5 h-3.5" />
-                    Tukar Sisi
+                    {active ? '● ' : ''}LIVE · LAP. {m.court_number ?? idx + 1}
                   </button>
-                )}
+                );
+              })}
 
-                {currentMatch && (
-                  <div className="px-3 py-1 rounded-full text-[11px] font-black bg-gradient-to-b from-[#252D44] to-[#141926] border border-amber-300/45 border-b-[3px] border-b-black text-slate-100 shadow-[inset_0_1px_1px_rgba(255,255,255,0.22)]">
-                    <span className="text-[#FDE047]">SET {setNum}</span>{' '}
-                    <span className="text-slate-300">
-                      ({teamALabel}:{' '}
-                      <span className="text-rose-300">{setsA}</span> -{' '}
-                      {teamBLabel}:{' '}
-                      <span className="text-sky-300">{setsB}</span>)
-                    </span>
-                  </div>
-                )}
+              {currentMatch && (
+                <span className="px-2.5 py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold bg-gradient-to-b from-[#232B40] to-[#141826] border border-slate-400/35 border-b-[3px] border-b-black text-slate-200 whitespace-nowrap shadow-[inset_0_1px_1px_rgba(255,255,255,0.18)]">
+                  Partai #{currentMatch.match_number}
+                  {currentMatch.category ? ` · ${currentMatch.category}` : ''}
+                </span>
+              )}
 
-                <button
-                  type="button"
-                  onClick={toggleLandscape}
-                  className="touch-manipulation inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-black bg-gradient-to-b from-[#FEF08A] via-[#FACC15] to-[#EAB308] text-black border border-yellow-100 border-b-[3px] border-b-[#92400E] active:border-b-0 active:translate-y-[1px] cursor-pointer shadow-[inset_0_1px_1px_rgba(255,255,255,0.85)]"
-                >
-                  <Minimize2 className="w-3.5 h-3.5" />
-                  Portrait
-                </button>
-              </div>
+              {/* Badge SET Aktif di Bar Atas */}
+              {currentMatch && (
+                <div className="px-2.5 py-1 rounded-full text-[10px] sm:text-[11px] font-black bg-gradient-to-b from-[#252D44] to-[#141926] border border-amber-300/55 border-b-[3px] border-b-black text-slate-100 whitespace-nowrap shadow-[inset_0_1px_1px_rgba(255,255,255,0.22)]">
+                  <span className="text-[#FDE047]">SET {setNum}</span>{' '}
+                  <span className="text-slate-300">
+                    ({teamALabel}:{' '}
+                    <span className="text-rose-300">{setsA}</span> -{' '}
+                    {teamBLabel}:{' '}
+                    <span className="text-sky-300">{setsB}</span>)
+                  </span>
+                </div>
+              )}
             </div>
 
-            {/* 2 Kartu Skor 3D Glossy Bubble Merah & Biru */}
-            {currentMatch ? (
-              <div className="flex-1 min-h-0 grid grid-cols-2 gap-2.5 sm:gap-3.5">
-                {/* Tim A - 3D Red Glossy Bubble Pod */}
-                <div className="@container relative overflow-hidden rounded-[26px] bg-gradient-to-b from-[#3B1726] via-[#210E17] to-[#12070C] border-2 border-rose-400/65 border-b-[5px] border-b-black shadow-[inset_0_2px_3px_rgba(255,255,255,0.28),0_14px_30px_rgba(0,0,0,0.75)] px-2.5 py-2.5 flex flex-col items-center justify-between min-h-0">
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-4 top-1 h-6 rounded-full bg-gradient-to-b from-white/15 to-transparent blur-[1px]"
-                  />
-
-                  <div className="relative z-10 flex items-center justify-center w-full shrink-0">
-                    <span className="px-3.5 py-1 rounded-full bg-gradient-to-b from-rose-400/35 to-rose-700/35 border border-rose-300/55 border-b-[2px] border-b-black text-xs sm:text-sm font-black tracking-wide text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.3)] max-w-full truncate">
-                      {teamALabel} · {setsA} SET
-                    </span>
-                  </div>
-
-                  <div className="pointer-events-none relative z-10 flex-1 w-full min-h-0 flex items-center justify-center">
-                    <span className="font-black text-[#FF3B4E] drop-shadow-[0_6px_18px_rgba(244,63,94,0.55)] leading-[0.86] tabular-nums tracking-tighter text-[clamp(6.8rem,46cqw,16.5rem)] sm:text-[clamp(8.5rem,25vw,15.5rem)]">
-                      {scoreA}
-                    </span>
-                  </div>
-
-                  {isAdmin && (
-                    <div className="relative z-10 flex items-center justify-center gap-4 shrink-0">
-                      <button
-                        type="button"
-                        onClick={(e) => handleScore(e, 'A', -1)}
-                        aria-label="Kurangi skor Tim A"
-                        className="touch-manipulation w-14 h-10 rounded-full bg-gradient-to-b from-[#2E364F] to-[#191E2E] hover:brightness-110 border border-slate-300/45 border-b-[4px] border-b-black active:border-b-0 active:translate-y-[2px] flex items-center justify-center text-white transition-transform duration-75 cursor-pointer shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)]"
-                      >
-                        <Minus className="w-4 h-4 stroke-[2.75]" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(e) => handleScore(e, 'A', 1)}
-                        aria-label="Tambah skor Tim A"
-                        className="touch-manipulation w-20 h-10 rounded-full bg-gradient-to-b from-[#FF758F] via-[#F43F5E] to-[#BE123C] hover:brightness-105 border border-rose-100 border-b-[4px] border-b-[#4C0519] active:border-b-0 active:translate-y-[2px] flex items-center justify-center text-white transition-transform duration-75 cursor-pointer shadow-[inset_0_2px_2px_rgba(255,255,255,0.75),0_6px_18px_rgba(244,63,94,0.5)]"
-                      >
-                        <Plus className="w-5 h-5 stroke-[3]" />
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                {/* Tim B - 3D Blue Glossy Bubble Pod */}
-                <div className="@container relative overflow-hidden rounded-[26px] bg-gradient-to-b from-[#173152] via-[#0E1E36] to-[#081120] border-2 border-sky-400/65 border-b-[5px] border-b-black shadow-[inset_0_2px_3px_rgba(255,255,255,0.28),0_14px_30px_rgba(0,0,0,0.75)] px-2.5 py-2.5 flex flex-col items-center justify-between min-h-0">
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-4 top-1 h-6 rounded-full bg-gradient-to-b from-white/15 to-transparent blur-[1px]"
-                  />
-
-                  <div className="relative z-10 flex items-center justify-center w-full shrink-0">
-                    <span className="px-3.5 py-1 rounded-full bg-gradient-to-b from-sky-400/35 to-sky-700/35 border border-sky-300/55 border-b-[2px] border-b-black text-xs sm:text-sm font-black tracking-wide text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.3)] max-w-full truncate">
-                      {teamBLabel} · {setsB} SET
-                    </span>
-                  </div>
-
-                  <div className="pointer-events-none relative z-10 flex-1 w-full min-h-0 flex items-center justify-center">
-                    <span className="font-black text-[#38BDF8] drop-shadow-[0_6px_18px_rgba(56,189,248,0.55)] leading-[0.86] tabular-nums tracking-tighter text-[clamp(6.8rem,46cqw,16.5rem)] sm:text-[clamp(8.5rem,25vw,15.5rem)]">
-                      {scoreB}
-                    </span>
-                  </div>
-
-                  {isAdmin && (
-                    <div className="relative z-10 flex items-center justify-center gap-4 shrink-0">
-                      <button
-                        type="button"
-                        onClick={(e) => handleScore(e, 'B', -1)}
-                        aria-label="Kurangi skor Tim B"
-                        className="touch-manipulation w-14 h-10 rounded-full bg-gradient-to-b from-[#2E364F] to-[#191E2E] hover:brightness-110 border border-slate-300/45 border-b-[4px] border-b-black active:border-b-0 active:translate-y-[2px] flex items-center justify-center text-white transition-transform duration-75 cursor-pointer shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)]"
-                      >
-                        <Minus className="w-4 h-4 stroke-[2.75]" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(e) => handleScore(e, 'B', 1)}
-                        aria-label="Tambah skor Tim B"
-                        className="touch-manipulation w-20 h-10 rounded-full bg-gradient-to-b from-[#7DD3FC] via-[#0EA5E9] to-[#0369A1] hover:brightness-105 border border-sky-100 border-b-[4px] border-b-[#082F49] active:border-b-0 active:translate-y-[2px] flex items-center justify-center text-black transition-transform duration-75 cursor-pointer shadow-[inset_0_2px_2px_rgba(255,255,255,0.8),0_6px_18px_rgba(14,165,233,0.5)]"
-                      >
-                        <Plus className="w-5 h-5 stroke-[3]" />
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <div className="flex-1 rounded-[26px] bg-gradient-to-b from-[#1A2133] to-[#0F1420] border border-slate-500/35 border-b-[4px] border-b-black shadow-[inset_0_2px_8px_rgba(0,0,0,0.55)] flex items-center justify-center text-sm font-black text-slate-200">
-                Tidak ada pertandingan aktif di lapangan.
-              </div>
-            )}
-
-            {/* Footer Aksi 3D Bubble & Riwayat Set */}
-            {isAdmin && currentMatch && (
-              <div className="flex flex-col gap-1.5 shrink-0 pt-1.5 border-t border-slate-500/30">
-                <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 shrink-0">
+              {isAdmin && currentMatch && (
+                <>
                   <button
                     type="button"
                     disabled={busyAction !== null}
                     onClick={() =>
                       void handleMatchAction('reset', onResetMatchScore)
                     }
-                    className="touch-manipulation inline-flex items-center gap-1.5 rounded-2xl bg-gradient-to-b from-[#2A334A] to-[#171C2B] hover:brightness-110 border border-slate-300/45 border-b-[4px] border-b-black active:border-b-0 active:translate-y-[2px] px-3.5 py-1.5 text-xs font-black text-slate-100 transition cursor-pointer shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)]"
+                    className="touch-manipulation inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] sm:text-[11px] font-black bg-gradient-to-b from-[#2A334A] to-[#171C2B] hover:brightness-110 border border-slate-300/45 border-b-[3px] border-b-black active:border-b-0 active:translate-y-[1px] text-slate-100 transition cursor-pointer whitespace-nowrap shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)]"
                   >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    Reset Skor Set Ini
+                    <RotateCcw className="w-3 h-3" />
+                    Reset
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={() => void handleMatchAction('swap', onSwapSides)}
+                    className="touch-manipulation inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] sm:text-[11px] font-black bg-gradient-to-b from-sky-200 via-sky-400 to-sky-500 text-black border border-sky-100 border-b-[3px] border-b-sky-950 active:border-b-0 active:translate-y-[1px] hover:brightness-105 transition cursor-pointer whitespace-nowrap shadow-[inset_0_1px_1px_rgba(255,255,255,0.85)]"
+                  >
+                    <ArrowLeftRight className="w-3 h-3" />
+                    Tukar Sisi
                   </button>
 
                   <button
                     type="button"
                     disabled={busyAction !== null}
                     onClick={() => void handleMatchAction('finish', onFinishSet)}
-                    className="touch-manipulation inline-flex items-center gap-1.5 rounded-2xl bg-gradient-to-b from-[#FEF08A] via-[#FACC15] to-[#EAB308] hover:brightness-105 border border-yellow-100 border-b-[4px] border-b-[#92400E] active:border-b-0 active:translate-y-[2px] px-4 py-1.5 text-xs font-black text-black transition cursor-pointer shadow-[inset_0_2px_2px_rgba(255,255,255,0.85),0_6px_20px_rgba(234,179,8,0.4)]"
+                    className="touch-manipulation inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] sm:text-[11px] font-black bg-gradient-to-b from-[#FEF08A] via-[#FACC15] to-[#EAB308] text-black border border-yellow-100 border-b-[3px] border-b-[#92400E] active:border-b-0 active:translate-y-[1px] hover:brightness-105 transition cursor-pointer whitespace-nowrap shadow-[inset_0_1px_1px_rgba(255,255,255,0.85)]"
                   >
-                    <Trophy className="w-3.5 h-3.5" />
+                    <Trophy className="w-3 h-3" />
                     Simpan &amp; Lanjut Set {setNum + 1}
                   </button>
+                </>
+              )}
+
+              <button
+                type="button"
+                onClick={toggleLandscape}
+                className="touch-manipulation inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] sm:text-[11px] font-black bg-gradient-to-b from-[#333D59] to-[#1D2336] text-[#FDE047] border border-amber-300/50 border-b-[3px] border-b-black active:border-b-0 active:translate-y-[1px] cursor-pointer whitespace-nowrap shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)]"
+              >
+                <Minimize2 className="w-3 h-3" />
+                Portrait
+              </button>
+            </div>
+          </div>
+
+          {/* 2 Kartu Skor 3D Bubble Raksasa Mentok Layar */}
+          {currentMatch ? (
+            <div className="flex-1 min-h-0 grid grid-cols-2 gap-2">
+              {/* Tim A - 3D Red Glossy Bubble Pod */}
+              <div className="@container relative overflow-hidden rounded-[26px] bg-gradient-to-b from-[#451A2B] via-[#27101B] to-[#14070D] border-2 border-rose-400/70 border-b-[5px] border-b-black shadow-[inset_0_2px_3px_rgba(255,255,255,0.28),0_12px_26px_rgba(0,0,0,0.85)] px-2 py-2 flex flex-col items-center justify-between min-h-0">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-4 top-1 h-7 rounded-full bg-gradient-to-b from-white/15 to-transparent blur-[1px]"
+                />
+
+                <div className="relative z-10 flex items-center justify-center w-full shrink-0">
+                  <span className="px-3.5 py-1 rounded-full bg-gradient-to-b from-rose-400/40 to-rose-700/40 border border-rose-300/60 border-b-[2px] border-b-black text-xs sm:text-sm font-black tracking-wide text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.3)] max-w-full truncate">
+                    {teamALabel} · {setsA} SET
+                  </span>
                 </div>
 
-                {history.length > 0 && (
-                  <div className="flex items-center gap-2 overflow-x-auto">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-300 shrink-0">
-                      Riwayat Set
-                    </span>
-                    {history.map((h) => (
-                      <span
-                        key={h.set}
-                        className="px-2.5 py-0.5 rounded-full bg-gradient-to-b from-[#232B40] to-[#141826] border border-slate-400/35 border-b-[2px] border-b-black text-[11px] font-black text-slate-100 whitespace-nowrap shadow-[inset_0_1px_1px_rgba(255,255,255,0.18)]"
-                      >
-                        Set {h.set}:{' '}
-                        <span className="text-rose-300">{h.a}</span> -{' '}
-                        <span className="text-sky-300">{h.b}</span>
-                      </span>
-                    ))}
+                <div className="pointer-events-none relative z-10 flex-1 w-full min-h-0 flex items-center justify-center">
+                  <span
+                    style={{
+                      fontSize: 'clamp(9rem, min(58cqw, 66cqh), 25rem)',
+                      textShadow:
+                        '0 -1px 0 rgba(255,255,255,0.45), 0 2px 0 #881337, 0 4px 0 #6B0F2B, 0 6px 0 #4C0519, 0 8px 0 #2E020E, 0 14px 16px rgba(0,0,0,0.75)',
+                    }}
+                    className="font-black text-[#FF5468] leading-[0.82] tabular-nums tracking-tighter"
+                  >
+                    {scoreA}
+                  </span>
+                </div>
+
+                {isAdmin && (
+                  <div className="relative z-10 flex items-center justify-center gap-4 shrink-0">
+                    <button
+                      type="button"
+                      onClick={(e) => handleScore(e, 'A', -1)}
+                      aria-label="Kurangi skor Tim A"
+                      className="touch-manipulation w-16 h-10 rounded-full bg-gradient-to-b from-[#2E364F] to-[#191E2E] hover:brightness-110 border border-slate-300/45 border-b-[4px] border-b-black active:border-b-0 active:translate-y-[2px] flex items-center justify-center text-white transition-transform duration-75 cursor-pointer shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)]"
+                    >
+                      <Minus className="w-5 h-5 stroke-[2.75]" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => handleScore(e, 'A', 1)}
+                      aria-label="Tambah skor Tim A"
+                      className="touch-manipulation w-24 h-10 rounded-full bg-gradient-to-b from-[#FF758F] via-[#F43F5E] to-[#BE123C] hover:brightness-105 border border-rose-100 border-b-[4px] border-b-[#4C0519] active:border-b-0 active:translate-y-[2px] flex items-center justify-center text-white transition-transform duration-75 cursor-pointer shadow-[inset_0_2px_2px_rgba(255,255,255,0.75),0_6px_14px_rgba(0,0,0,0.5)]"
+                    >
+                      <Plus className="w-6 h-6 stroke-[3]" />
+                    </button>
                   </div>
                 )}
               </div>
-            )}
-          </div>
+
+              {/* Tim B - 3D Blue Glossy Bubble Pod */}
+              <div className="@container relative overflow-hidden rounded-[26px] bg-gradient-to-b from-[#1A385E] via-[#0F213B] to-[#081120] border-2 border-sky-400/70 border-b-[5px] border-b-black shadow-[inset_0_2px_3px_rgba(255,255,255,0.28),0_12px_26px_rgba(0,0,0,0.85)] px-2 py-2 flex flex-col items-center justify-between min-h-0">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-4 top-1 h-7 rounded-full bg-gradient-to-b from-white/15 to-transparent blur-[1px]"
+                />
+
+                <div className="relative z-10 flex items-center justify-center w-full shrink-0">
+                  <span className="px-3.5 py-1 rounded-full bg-gradient-to-b from-sky-400/40 to-sky-700/40 border border-sky-300/60 border-b-[2px] border-b-black text-xs sm:text-sm font-black tracking-wide text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.3)] max-w-full truncate">
+                    {teamBLabel} · {setsB} SET
+                  </span>
+                </div>
+
+                <div className="pointer-events-none relative z-10 flex-1 w-full min-h-0 flex items-center justify-center">
+                  <span
+                    style={{
+                      fontSize: 'clamp(9rem, min(58cqw, 66cqh), 25rem)',
+                      textShadow:
+                        '0 -1px 0 rgba(255,255,255,0.5), 0 2px 0 #0369A1, 0 4px 0 #075985, 0 6px 0 #0C4A6E, 0 8px 0 #082F49, 0 14px 16px rgba(0,0,0,0.75)',
+                    }}
+                    className="font-black text-[#5CE1FF] leading-[0.82] tabular-nums tracking-tighter"
+                  >
+                    {scoreB}
+                  </span>
+                </div>
+
+                {isAdmin && (
+                  <div className="relative z-10 flex items-center justify-center gap-4 shrink-0">
+                    <button
+                      type="button"
+                      onClick={(e) => handleScore(e, 'B', -1)}
+                      aria-label="Kurangi skor Tim B"
+                      className="touch-manipulation w-16 h-10 rounded-full bg-gradient-to-b from-[#2E364F] to-[#191E2E] hover:brightness-110 border border-slate-300/45 border-b-[4px] border-b-black active:border-b-0 active:translate-y-[2px] flex items-center justify-center text-white transition-transform duration-75 cursor-pointer shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)]"
+                    >
+                      <Minus className="w-5 h-5 stroke-[2.75]" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => handleScore(e, 'B', 1)}
+                      aria-label="Tambah skor Tim B"
+                      className="touch-manipulation w-24 h-10 rounded-full bg-gradient-to-b from-[#7DD3FC] via-[#0EA5E9] to-[#0369A1] hover:brightness-105 border border-sky-100 border-b-[4px] border-b-[#082F49] active:border-b-0 active:translate-y-[2px] flex items-center justify-center text-black transition-transform duration-75 cursor-pointer shadow-[inset_0_2px_2px_rgba(255,255,255,0.8),0_6px_14px_rgba(0,0,0,0.5)]"
+                    >
+                      <Plus className="w-6 h-6 stroke-[3]" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="flex-1 rounded-[26px] bg-gradient-to-b from-[#1A2133] to-[#0F1420] border border-slate-500/35 border-b-[4px] border-b-black shadow-[inset_0_2px_8px_rgba(0,0,0,0.55)] flex items-center justify-center text-sm font-black text-slate-200">
+              Tidak ada pertandingan aktif di lapangan.
+            </div>
+          )}
         </div>
       )}
     </>

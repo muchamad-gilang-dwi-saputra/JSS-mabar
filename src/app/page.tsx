@@ -131,6 +131,12 @@ export default function JSSMabarApp() {
   const [spinResult, setSpinResult] = useState<SpinResult | null>(null);
   const [spinCount, setSpinCount] = useState(0);
   const [errorMsg, setErrorMsg] = useState("");
+  const [isSubmittingMatch, setIsSubmittingMatch] = useState<boolean>(false);
+
+  const latestMatchScoresRef = useRef<
+    Record<string, { a: number; b: number }>
+  >({});
+  const pendingScoreCountRef = useRef<Record<string, number>>({});
 
   const [reqA1, setReqA1] = useState("");
   const [reqA2, setReqA2] = useState("");
@@ -246,7 +252,7 @@ export default function JSSMabarApp() {
   useEffect(() => {
     const introTimer = setTimeout(() => {
       setShowIntro(false);
-    }, 2400);
+    }, 650);
     return () => clearTimeout(introTimer);
   }, []);
 
@@ -281,7 +287,6 @@ export default function JSSMabarApp() {
       .maybeSingle();
 
     setCurrentSession(sessionData as SessionWithArchive | null);
-    setSpinResult(null);
 
     if (!sessionData) {
       setPlayers([]);
@@ -303,7 +308,17 @@ export default function JSSMabarApp() {
     ]);
 
     if (playerData) setPlayers(playerData as Player[]);
-    if (matchData) setMatches(matchData as MatchWithSets[]);
+    if (matchData) {
+      const merged = (matchData as MatchWithSets[]).map((m) => {
+        const pending = pendingScoreCountRef.current[m.id] ?? 0;
+        const cached = latestMatchScoresRef.current[m.id];
+        if (pending > 0 && cached) {
+          return { ...m, score_a: cached.a, score_b: cached.b };
+        }
+        return m;
+      });
+      setMatches(merged);
+    }
   }, []);
 
   useEffect(() => {
@@ -343,6 +358,8 @@ export default function JSSMabarApp() {
       setReqA2("");
       setReqB1("");
       setReqB2("");
+      latestMatchScoresRef.current = {};
+      pendingScoreCountRef.current = {};
 
       if (!sessionData) {
         setPlayers([]);
@@ -376,6 +393,14 @@ export default function JSSMabarApp() {
   useEffect(() => {
     if (!selectedDate) return;
 
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleSessionRefresh = () => {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => {
+        fetchSessionData(selectedDate);
+      }, 250);
+    };
+
     const channel = supabase
       .channel("jss-realtime")
       .on(
@@ -383,7 +408,7 @@ export default function JSSMabarApp() {
         { event: "*", schema: "public", table: "sessions" },
         (payload) => {
           fetchSessions();
-          fetchSessionData(selectedDate);
+          scheduleSessionRefresh();
 
           if (
             payload.eventType === "INSERT" ||
@@ -414,14 +439,14 @@ export default function JSSMabarApp() {
         "postgres_changes",
         { event: "*", schema: "public", table: "players" },
         () => {
-          fetchSessionData(selectedDate);
+          scheduleSessionRefresh();
         },
       )
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "matches" },
         (payload) => {
-          fetchSessionData(selectedDate);
+          scheduleSessionRefresh();
 
           if (
             payload.eventType === "INSERT" ||
@@ -459,6 +484,7 @@ export default function JSSMabarApp() {
       .subscribe();
 
     return () => {
+      if (refreshTimer) clearTimeout(refreshTimer);
       supabase.removeChannel(channel);
     };
   }, [selectedDate, fetchSessions, fetchSessionData, pushNotification]);
@@ -858,13 +884,45 @@ export default function JSSMabarApp() {
     setReqB2("");
   };
 
+  const validateSpinPlayersAvailable = (): string | null => {
+    if (!spinResult) return "Belum ada pasangan pemain yang dipilih.";
+    const selectedIds = [...spinResult.teamA, ...spinResult.teamB].map(
+      (p) => p.id,
+    );
+
+    const busyPlayer = players.find(
+      (p) =>
+        selectedIds.includes(p.id) &&
+        (p.status === "PLAYING" || p.status === "OUT"),
+    );
+    if (busyPlayer) {
+      return busyPlayer.status === "PLAYING"
+        ? `${busyPlayer.name} sudah sedang bertanding di lapangan. Silakan Spin ulang.`
+        : `${busyPlayer.name} sudah ditandai pulang. Silakan Spin ulang.`;
+    }
+
+    const queuedMatch = queuedMatches.find((qm) =>
+      [...qm.team_a, ...qm.team_b].some((p) => selectedIds.includes(p.id)),
+    );
+    if (queuedMatch) {
+      return `Salah satu pemain sudah masuk di Antrean #${queuedMatch.match_number}. Silakan Spin ulang.`;
+    }
+
+    return null;
+  };
+
   const startMatch = async () => {
-    if (!currentSession || !spinResult) return;
+    if (!currentSession || !spinResult || isSubmittingMatch) return;
     if (selectedCourt === null) {
       setErrorMsg("Pilih nomor lapangan (Lap. 1, 2, atau 3) terlebih dahulu.");
       return;
     }
-    setErrorMsg("");
+
+    const conflictError = validateSpinPlayersAvailable();
+    if (conflictError) {
+      setErrorMsg(conflictError);
+      return;
+    }
 
     const isCourtBusy = activeMatches.some(
       (m) => m.court_number === selectedCourt,
@@ -876,130 +934,151 @@ export default function JSSMabarApp() {
       return;
     }
 
-    const nextMatchNum =
-      matches.length > 0
-        ? Math.max(...matches.map((m) => m.match_number)) + 1
-        : 1;
+    setErrorMsg("");
+    setIsSubmittingMatch(true);
+    try {
+      const nextMatchNum =
+        matches.length > 0
+          ? Math.max(...matches.map((m) => m.match_number)) + 1
+          : 1;
 
-    const { data: insertedMatch, error } = await supabase
-      .from("matches")
-      .insert({
-        session_id: currentSession.id,
-        match_number: nextMatchNum,
-        category: spinResult.resolvedCategory,
-        team_a: spinResult.teamA,
-        team_b: spinResult.teamB,
-        is_finished: false,
-        status: "PLAYING",
-        court_number: selectedCourt,
-        score_a: 0,
-        score_b: 0,
-        set_number: 1,
-        sets_a: 0,
-        sets_b: 0,
-        set_history: [],
-        started_at: new Date().toISOString(),
-        elapsed_seconds: 0,
-        timer_running: false,
-        last_started_at: null,
-      })
-      .select()
-      .single();
+      const { data: insertedMatch, error } = await supabase
+        .from("matches")
+        .insert({
+          session_id: currentSession.id,
+          match_number: nextMatchNum,
+          category: spinResult.resolvedCategory,
+          team_a: spinResult.teamA,
+          team_b: spinResult.teamB,
+          is_finished: false,
+          status: "PLAYING",
+          court_number: selectedCourt,
+          score_a: 0,
+          score_b: 0,
+          set_number: 1,
+          sets_a: 0,
+          sets_b: 0,
+          set_history: [],
+          started_at: new Date().toISOString(),
+          elapsed_seconds: 0,
+          timer_running: false,
+          last_started_at: null,
+        })
+        .select()
+        .single();
 
-    if (error || !insertedMatch) {
-      setErrorMsg(
-        "Pastikan kolom status, court_number, score_a, score_b, & started_at sudah ditambahkan di Supabase SQL Editor.",
+      if (error || !insertedMatch) {
+        const detail = error
+          ? `${error.message}${error.details ? ` (${error.details})` : ""}`
+          : "Data tidak dikembalikan setelah insert (cek RLS policy tabel matches).";
+        setErrorMsg(`Gagal memulai match: ${detail}`);
+        return;
+      }
+
+      pushNotification({
+        type: "PLAYING",
+        match: insertedMatch as Match,
+      });
+
+      const teamAStr = spinResult.teamA.map((p) => p.name).join(" & ");
+      const teamBStr = spinResult.teamB.map((p) => p.name).join(" & ");
+      void sendBroadcastPush({
+        title: `Giliran Main · Lapangan ${selectedCourt}`,
+        body: `Partai #${nextMatchNum}: ${teamAStr} VS ${teamBStr}`,
+        url: `/?date=${selectedDate}`,
+        tag: `match-${insertedMatch.id}`,
+      });
+
+      const selectedIds = [...spinResult.teamA, ...spinResult.teamB].map(
+        (p) => p.id,
       );
-      return;
+      await supabase
+        .from("players")
+        .update({ status: "PLAYING" })
+        .in("id", selectedIds);
+
+      resetFormSelection();
+      await fetchSessionData(selectedDate);
+    } finally {
+      setIsSubmittingMatch(false);
     }
-
-    pushNotification({
-      type: "PLAYING",
-      match: insertedMatch as Match,
-    });
-
-    const teamAStr = spinResult.teamA.map((p) => p.name).join(" & ");
-    const teamBStr = spinResult.teamB.map((p) => p.name).join(" & ");
-    void sendBroadcastPush({
-      title: `Giliran Main · Lapangan ${selectedCourt}`,
-      body: `Partai #${nextMatchNum}: ${teamAStr} VS ${teamBStr}`,
-      url: `/?date=${selectedDate}`,
-      tag: `match-${insertedMatch.id}`,
-    });
-
-    const selectedIds = [...spinResult.teamA, ...spinResult.teamB].map(
-      (p) => p.id,
-    );
-    await supabase
-      .from("players")
-      .update({ status: "PLAYING" })
-      .in("id", selectedIds);
-
-    resetFormSelection();
-    fetchSessionData(selectedDate);
   };
 
   const queueMatch = async () => {
-    if (!currentSession || !spinResult) return;
-    setErrorMsg("");
+    if (!currentSession || !spinResult || isSubmittingMatch) return;
 
-    const nextMatchNum =
-      matches.length > 0
-        ? Math.max(...matches.map((m) => m.match_number)) + 1
-        : 1;
-
-    const { data: insertedMatch, error } = await supabase
-      .from("matches")
-      .insert({
-        session_id: currentSession.id,
-        match_number: nextMatchNum,
-        category: spinResult.resolvedCategory,
-        team_a: spinResult.teamA,
-        team_b: spinResult.teamB,
-        is_finished: false,
-        status: "QUEUED",
-        court_number: null,
-        score_a: 0,
-        score_b: 0,
-        set_number: 1,
-        sets_a: 0,
-        sets_b: 0,
-        set_history: [],
-        started_at: null,
-        elapsed_seconds: 0,
-        timer_running: false,
-        last_started_at: null,
-      })
-      .select()
-      .single();
-
-    if (error || !insertedMatch) {
-      setErrorMsg(
-        "Pastikan kolom status & court_number sudah ditambahkan di Supabase SQL Editor.",
-      );
+    const conflictError = validateSpinPlayersAvailable();
+    if (conflictError) {
+      setErrorMsg(conflictError);
       return;
     }
 
-    pushNotification({
-      type: "QUEUED",
-      match: insertedMatch as Match,
-    });
+    setErrorMsg("");
+    setIsSubmittingMatch(true);
+    try {
+      const nextMatchNum =
+        matches.length > 0
+          ? Math.max(...matches.map((m) => m.match_number)) + 1
+          : 1;
 
-    const teamAStr = spinResult.teamA.map((p) => p.name).join(" & ");
-    const teamBStr = spinResult.teamB.map((p) => p.name).join(" & ");
-    void sendBroadcastPush({
-      title: `Masuk Antrean · Partai #${nextMatchNum}`,
-      body: `${teamAStr} VS ${teamBStr}`,
-      url: `/?date=${selectedDate}`,
-      tag: `queue-${insertedMatch.id}`,
-    });
+      const { data: insertedMatch, error } = await supabase
+        .from("matches")
+        .insert({
+          session_id: currentSession.id,
+          match_number: nextMatchNum,
+          category: spinResult.resolvedCategory,
+          team_a: spinResult.teamA,
+          team_b: spinResult.teamB,
+          is_finished: false,
+          status: "QUEUED",
+          court_number: null,
+          score_a: 0,
+          score_b: 0,
+          set_number: 1,
+          sets_a: 0,
+          sets_b: 0,
+          set_history: [],
+          started_at: null,
+          elapsed_seconds: 0,
+          timer_running: false,
+          last_started_at: null,
+        })
+        .select()
+        .single();
 
-    resetFormSelection();
-    fetchSessionData(selectedDate);
+      if (error || !insertedMatch) {
+        const detail = error
+          ? `${error.message}${error.details ? ` (${error.details})` : ""}`
+          : "Data tidak dikembalikan setelah insert (cek RLS policy tabel matches).";
+        setErrorMsg(`Gagal masuk antrean: ${detail}`);
+        return;
+      }
+
+      pushNotification({
+        type: "QUEUED",
+        match: insertedMatch as Match,
+      });
+
+      const teamAStr = spinResult.teamA.map((p) => p.name).join(" & ");
+      const teamBStr = spinResult.teamB.map((p) => p.name).join(" & ");
+      void sendBroadcastPush({
+        title: `Masuk Antrean · Partai #${nextMatchNum}`,
+        body: `${teamAStr} VS ${teamBStr}`,
+        url: `/?date=${selectedDate}`,
+        tag: `queue-${insertedMatch.id}`,
+      });
+
+      resetFormSelection();
+      await fetchSessionData(selectedDate);
+    } finally {
+      setIsSubmittingMatch(false);
+    }
   };
 
   const promoteQueuedMatch = async (match: Match, targetCourt: number) => {
+    if (isSubmittingMatch) return;
     setErrorMsg("");
+
     const isCourtBusy = activeMatches.some(
       (m) => m.court_number === targetCourt,
     );
@@ -1011,56 +1090,67 @@ export default function JSSMabarApp() {
     }
 
     const matchPlayerIds = [...match.team_a, ...match.team_b].map((p) => p.id);
-    const alreadyPlaying = players.find(
-      (p) => matchPlayerIds.includes(p.id) && p.status === "PLAYING",
+    const unavailablePlayer = players.find(
+      (p) =>
+        matchPlayerIds.includes(p.id) &&
+        (p.status === "PLAYING" || p.status === "OUT"),
     );
-    if (alreadyPlaying) {
-      setErrorMsg(`${alreadyPlaying.name} sedang bertanding di lapangan lain.`);
+    if (unavailablePlayer) {
+      setErrorMsg(
+        unavailablePlayer.status === "PLAYING"
+          ? `${unavailablePlayer.name} sedang bertanding di lapangan lain.`
+          : `${unavailablePlayer.name} sudah ditandai pulang. Edit antrean terlebih dahulu.`,
+      );
       return;
     }
 
-    const { data: updatedMatch } = await supabase
-      .from("matches")
-      .update({
-        status: "PLAYING",
-        court_number: targetCourt,
-        score_a: 0,
-        score_b: 0,
-        set_number: 1,
-        sets_a: 0,
-        sets_b: 0,
-        set_history: [],
-        started_at: new Date().toISOString(),
-        elapsed_seconds: 0,
-        timer_running: false,
-        last_started_at: null,
-      })
-      .eq("id", match.id)
-      .select()
-      .single();
+    setIsSubmittingMatch(true);
+    try {
+      const { data: updatedMatch } = await supabase
+        .from("matches")
+        .update({
+          status: "PLAYING",
+          court_number: targetCourt,
+          score_a: 0,
+          score_b: 0,
+          set_number: 1,
+          sets_a: 0,
+          sets_b: 0,
+          set_history: [],
+          started_at: new Date().toISOString(),
+          elapsed_seconds: 0,
+          timer_running: false,
+          last_started_at: null,
+        })
+        .eq("id", match.id)
+        .select()
+        .single();
 
-    if (updatedMatch) {
-      pushNotification({
-        type: "PLAYING",
-        match: updatedMatch as Match,
-      });
+      if (updatedMatch) {
+        pushNotification({
+          type: "PLAYING",
+          match: updatedMatch as Match,
+        });
 
-      const teamAStr = match.team_a.map((p) => p.name).join(" & ");
-      const teamBStr = match.team_b.map((p) => p.name).join(" & ");
-      void sendBroadcastPush({
-        title: `Giliran Main · Lapangan ${targetCourt}`,
-        body: `Partai #${match.match_number}: ${teamAStr} VS ${teamBStr}`,
-        url: `/?date=${selectedDate}`,
-        tag: `match-${match.id}`,
-      });
+        const teamAStr = match.team_a.map((p) => p.name).join(" & ");
+        const teamBStr = match.team_b.map((p) => p.name).join(" & ");
+        void sendBroadcastPush({
+          title: `Giliran Main · Lapangan ${targetCourt}`,
+          body: `Partai #${match.match_number}: ${teamAStr} VS ${teamBStr}`,
+          url: `/?date=${selectedDate}`,
+          tag: `match-${match.id}`,
+        });
+      }
+
+      await supabase
+        .from("players")
+        .update({ status: "PLAYING" })
+        .in("id", matchPlayerIds);
+
+      await fetchSessionData(selectedDate);
+    } finally {
+      setIsSubmittingMatch(false);
     }
-
-    await supabase
-      .from("players")
-      .update({ status: "PLAYING" })
-      .in("id", matchPlayerIds);
-
-    fetchSessionData(selectedDate);
   };
 
   const handleUpdateMatch = async (payload: EditableMatchPayload) => {
@@ -1137,27 +1227,56 @@ export default function JSSMabarApp() {
     delta: 1 | -1,
   ) => {
     if (!isAdmin) return;
+    const cached = latestMatchScoresRef.current[match.id];
+    const baseA = cached ? cached.a : (match.score_a ?? 0);
+    const baseB = cached ? cached.b : (match.score_b ?? 0);
+
+    const nextA = team === "A" ? Math.max(0, baseA + delta) : baseA;
+    const nextB = team === "B" ? Math.max(0, baseB + delta) : baseB;
+
+    if (nextA === baseA && nextB === baseB) return;
+
+    latestMatchScoresRef.current[match.id] = { a: nextA, b: nextB };
+    pendingScoreCountRef.current[match.id] =
+      (pendingScoreCountRef.current[match.id] ?? 0) + 1;
+
     const field = team === "A" ? "score_a" : "score_b";
-    const currentScore = (team === "A" ? match.score_a : match.score_b) ?? 0;
-    const nextScore = Math.max(0, currentScore + delta);
+    const nextScore = team === "A" ? nextA : nextB;
 
     setMatches((prev) =>
-      prev.map((m) => (m.id === match.id ? { ...m, [field]: nextScore } : m)),
+      prev.map((m) =>
+        m.id === match.id ? { ...m, score_a: nextA, score_b: nextB } : m,
+      ),
     );
 
-    const { error } = await supabase
-      .from("matches")
-      .update({ [field]: nextScore })
-      .eq("id", match.id);
+    try {
+      const { error } = await supabase
+        .from("matches")
+        .update({ [field]: nextScore })
+        .eq("id", match.id);
 
-    if (error) {
-      fetchSessionData(selectedDate);
+      if (error) {
+        delete latestMatchScoresRef.current[match.id];
+        fetchSessionData(selectedDate);
+      }
+    } finally {
+      const remaining = Math.max(
+        0,
+        (pendingScoreCountRef.current[match.id] ?? 1) - 1,
+      );
+      pendingScoreCountRef.current[match.id] = remaining;
+      if (remaining === 0) {
+        delete latestMatchScoresRef.current[match.id];
+      }
     }
   };
 
   const handleResetMatchScore = async (match: MatchWithSets) => {
     if (!isAdmin) return;
     setErrorMsg("");
+    delete latestMatchScoresRef.current[match.id];
+    pendingScoreCountRef.current[match.id] = 0;
+
     setMatches((prev) =>
       prev.map((m) =>
         m.id === match.id ? { ...m, score_a: 0, score_b: 0 } : m,
@@ -1171,8 +1290,9 @@ export default function JSSMabarApp() {
 
   const handleFinishSet = async (match: MatchWithSets) => {
     if (!isAdmin) return;
-    const scoreA = match.score_a ?? 0;
-    const scoreB = match.score_b ?? 0;
+    const cached = latestMatchScoresRef.current[match.id];
+    const scoreA = cached ? cached.a : (match.score_a ?? 0);
+    const scoreB = cached ? cached.b : (match.score_b ?? 0);
 
     if (scoreA === scoreB) {
       setErrorMsg(
@@ -1182,6 +1302,9 @@ export default function JSSMabarApp() {
     }
 
     setErrorMsg("");
+    delete latestMatchScoresRef.current[match.id];
+    pendingScoreCountRef.current[match.id] = 0;
+
     const currentSet = match.set_number ?? 1;
     const prevHistory = Array.isArray(match.set_history)
       ? match.set_history
@@ -1207,9 +1330,7 @@ export default function JSSMabarApp() {
       .eq("id", match.id);
 
     if (error) {
-      setErrorMsg(
-        "Pastikan kolom set_number, sets_a, sets_b, & set_history sudah ada di Supabase.",
-      );
+      setErrorMsg(`Gagal menyimpan set: ${error.message}`);
       return;
     }
 
@@ -1219,11 +1340,16 @@ export default function JSSMabarApp() {
   const handleSwapSides = async (match: MatchWithSets) => {
     if (!isAdmin) return;
     setErrorMsg("");
+    const cached = latestMatchScoresRef.current[match.id];
+    const currentA = cached ? cached.a : (match.score_a ?? 0);
+    const currentB = cached ? cached.b : (match.score_b ?? 0);
+    delete latestMatchScoresRef.current[match.id];
+    pendingScoreCountRef.current[match.id] = 0;
 
     const nextTeamA = match.team_b;
     const nextTeamB = match.team_a;
-    const nextScoreA = match.score_b ?? 0;
-    const nextScoreB = match.score_a ?? 0;
+    const nextScoreA = currentB;
+    const nextScoreB = currentA;
     const nextSetsA = match.sets_b ?? 0;
     const nextSetsB = match.sets_a ?? 0;
     const nextHistory: SetRecord[] = Array.isArray(match.set_history)
@@ -1265,84 +1391,8 @@ export default function JSSMabarApp() {
       .eq("id", match.id);
 
     if (error) {
-      setErrorMsg("Gagal menukar sisi lapangan di Supabase.");
+      setErrorMsg(`Gagal menukar sisi lapangan: ${error.message}`);
       fetchSessionData(selectedDate);
-    }
-  };
-
-  const handleToggleMatchTimer = async (match: MatchWithSets) => {
-    if (!isAdmin) return;
-    setErrorMsg("");
-
-    const isCurrentlyRunning = Boolean(match.timer_running);
-
-    if (isCurrentlyRunning) {
-      const base = Math.max(0, match.elapsed_seconds ?? 0);
-      const startedMs = match.last_started_at
-        ? Date.parse(match.last_started_at)
-        : NaN;
-      const extraSec = !Number.isNaN(startedMs)
-        ? Math.max(0, Math.floor((Date.now() - startedMs) / 1000))
-        : 0;
-      const nextElapsed = base + extraSec;
-
-      setMatches((prev) =>
-        prev.map((m) =>
-          m.id === match.id
-            ? {
-                ...m,
-                elapsed_seconds: nextElapsed,
-                timer_running: false,
-                last_started_at: null,
-              }
-            : m,
-        ),
-      );
-
-      const { error } = await supabase
-        .from("matches")
-        .update({
-          elapsed_seconds: nextElapsed,
-          timer_running: false,
-          last_started_at: null,
-        })
-        .eq("id", match.id);
-
-      if (error) {
-        setErrorMsg(
-          "Pastikan kolom elapsed_seconds, timer_running, & last_started_at sudah ada di Supabase.",
-        );
-        fetchSessionData(selectedDate);
-      }
-    } else {
-      const nowIso = new Date().toISOString();
-
-      setMatches((prev) =>
-        prev.map((m) =>
-          m.id === match.id
-            ? {
-                ...m,
-                timer_running: true,
-                last_started_at: nowIso,
-              }
-            : m,
-        ),
-      );
-
-      const { error } = await supabase
-        .from("matches")
-        .update({
-          timer_running: true,
-          last_started_at: nowIso,
-        })
-        .eq("id", match.id);
-
-      if (error) {
-        setErrorMsg(
-          "Pastikan kolom elapsed_seconds, timer_running, & last_started_at sudah ada di Supabase.",
-        );
-        fetchSessionData(selectedDate);
-      }
     }
   };
 
@@ -1353,61 +1403,70 @@ export default function JSSMabarApp() {
   };
 
   const cancelQueuedMatch = async (matchId: string) => {
-    await supabase.from("matches").delete().eq("id", matchId);
-    fetchSessionData(selectedDate);
+    if (isSubmittingMatch) return;
+    setIsSubmittingMatch(true);
+    try {
+      await supabase.from("matches").delete().eq("id", matchId);
+      await fetchSessionData(selectedDate);
+    } finally {
+      setIsSubmittingMatch(false);
+    }
   };
 
   const cancelActiveMatch = async (match: Match) => {
-    await supabase.from("matches").delete().eq("id", match.id);
-    const matchIds = [...match.team_a, ...match.team_b].map((p) => p.id);
-    await supabase
-      .from("players")
-      .update({ status: "STANDBY" })
-      .in("id", matchIds);
-    fetchSessionData(selectedDate);
+    if (isSubmittingMatch) return;
+    setIsSubmittingMatch(true);
+    delete latestMatchScoresRef.current[match.id];
+    pendingScoreCountRef.current[match.id] = 0;
+    try {
+      await supabase.from("matches").delete().eq("id", match.id);
+      const matchIds = [...match.team_a, ...match.team_b].map((p) => p.id);
+      await supabase
+        .from("players")
+        .update({ status: "STANDBY" })
+        .in("id", matchIds);
+      await fetchSessionData(selectedDate);
+    } finally {
+      setIsSubmittingMatch(false);
+    }
   };
 
   const finishMatch = async (match: Match) => {
-    const fullMatch =
-      matches.find((m) => m.id === match.id) ?? (match as MatchWithSets);
-    const base = Math.max(0, fullMatch.elapsed_seconds ?? 0);
-    const startedMs =
-      fullMatch.timer_running && fullMatch.last_started_at
-        ? Date.parse(fullMatch.last_started_at)
-        : NaN;
-    const finalElapsed =
-      base +
-      (!Number.isNaN(startedMs)
-        ? Math.max(0, Math.floor((Date.now() - startedMs) / 1000))
-        : 0);
+    if (isSubmittingMatch) return;
+    setIsSubmittingMatch(true);
+    delete latestMatchScoresRef.current[match.id];
+    pendingScoreCountRef.current[match.id] = 0;
+    try {
+      await supabase
+        .from("matches")
+        .update({
+          is_finished: true,
+          status: "FINISHED",
+          timer_running: false,
+          last_started_at: null,
+        })
+        .eq("id", match.id);
 
-    await supabase
-      .from("matches")
-      .update({
-        is_finished: true,
-        status: "FINISHED",
-        elapsed_seconds: finalElapsed,
-        timer_running: false,
-        last_started_at: null,
-      })
-      .eq("id", match.id);
+      const matchPlayers = [...match.team_a, ...match.team_b];
+      await Promise.all(
+        matchPlayers.map((mp) => {
+          const current = players.find((p) => p.id === mp.id);
+          if (!current) return Promise.resolve();
+          return supabase
+            .from("players")
+            .update({
+              status: "STANDBY",
+              match_count: current.match_count + 1,
+              last_played_match: match.match_number,
+            })
+            .eq("id", mp.id);
+        }),
+      );
 
-    const matchPlayers = [...match.team_a, ...match.team_b];
-    for (const mp of matchPlayers) {
-      const current = players.find((p) => p.id === mp.id);
-      if (current) {
-        await supabase
-          .from("players")
-          .update({
-            status: "STANDBY",
-            match_count: current.match_count + 1,
-            last_played_match: match.match_number,
-          })
-          .eq("id", mp.id);
-      }
+      await fetchSessionData(selectedDate);
+    } finally {
+      setIsSubmittingMatch(false);
     }
-
-    fetchSessionData(selectedDate);
   };
 
   if (!isClient || !selectedDate) {
@@ -1826,7 +1885,6 @@ export default function JSSMabarApp() {
                   onFinishActive={finishMatch}
                   onUpdateMatch={handleUpdateMatch}
                   onUpdateScore={handleUpdateScore}
-                  onToggleTimer={handleToggleMatchTimer}
                   onOpenLiveScore={handleOpenLiveScore}
                 />
 
@@ -1862,6 +1920,7 @@ export default function JSSMabarApp() {
                     onReqB2Change={setReqB2}
                     spinCount={spinCount}
                     isSpinning={isSpinning}
+                    isSubmitting={isSubmittingMatch}
                     spinResult={spinResult}
                     errorMsg={errorMsg}
                     selectedCourt={selectedCourt}
