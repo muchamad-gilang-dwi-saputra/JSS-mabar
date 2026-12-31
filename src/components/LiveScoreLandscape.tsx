@@ -210,6 +210,16 @@ export function LiveScoreLandscape({
   const scoreA = localEntry !== undefined ? localEntry.a : serverA;
   const scoreB = localEntry !== undefined ? localEntry.b : serverB;
 
+  const scoreAFontSize =
+    scoreA >= 10
+      ? 'clamp(8.5rem, min(84cqw, 135cqh), 32rem)'
+      : 'clamp(10rem, min(145cqw, 135cqh), 36rem)';
+
+  const scoreBFontSize =
+    scoreB >= 10
+      ? 'clamp(8.5rem, min(84cqw, 135cqh), 32rem)'
+      : 'clamp(10rem, min(145cqw, 135cqh), 36rem)';
+
   return (
     <>
       {/* 3D Glossy Bubble Toggle Bar (tampil saat mode Portrait) */}
@@ -350,41 +360,41 @@ export function LiveScoreLandscape({
           {currentMatch ? (
             <div className="flex-1 min-h-0 grid grid-cols-2 gap-2">
               {/* Tim A - 3D Red Glossy Bubble Pod */}
-              <div className="relative overflow-hidden rounded-[26px] bg-gradient-to-b from-[#451A2B] via-[#27101B] to-[#14070D] border-2 border-rose-400/70 border-b-[5px] border-b-black shadow-[inset_0_2px_3px_rgba(255,255,255,0.28),0_12px_26px_rgba(0,0,0,0.85)] px-2.5 py-2 flex flex-col items-center justify-between gap-1 min-h-0">
+              <div className="relative overflow-hidden rounded-[26px] bg-gradient-to-b from-[#451A2B] via-[#27101B] to-[#14070D] border-2 border-rose-400/70 border-b-[5px] border-b-black shadow-[inset_0_2px_3px_rgba(255,255,255,0.28),0_12px_26px_rgba(0,0,0,0.85)] px-2 py-1.5 flex flex-col items-center justify-between gap-0.5 min-h-0">
                 <div
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-x-4 top-1 h-7 rounded-full bg-gradient-to-b from-white/15 to-transparent blur-[1px]"
                 />
 
-                {/* Nama Pemain Tim A (Terkunci di atas, tidak terdesak angka) */}
+                {/* Nama Pemain Tim A */}
                 <div className="relative z-20 flex items-center justify-center w-full shrink-0">
-                  <span className="px-3.5 py-1 rounded-full bg-gradient-to-b from-rose-400/45 to-rose-700/45 border border-rose-300/65 border-b-[2px] border-b-black text-xs sm:text-sm font-black tracking-wide text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.3)] max-w-full truncate">
+                  <span className="px-3.5 py-0.5 rounded-full bg-gradient-to-b from-rose-400/45 to-rose-700/45 border border-rose-300/65 border-b-[2px] border-b-black text-xs sm:text-sm font-black tracking-wide text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.3)] max-w-full truncate">
                     {teamALabel} · {setsA} SET
                   </span>
                 </div>
 
-                {/* Area Skor Tim A (@container mandiri agar angka maksimal tanpa menekan atas/bawah) */}
-                <div className="@container pointer-events-none relative z-10 flex-1 w-full min-h-0 flex items-center justify-center overflow-hidden">
+                {/* Area Skor Tim A */}
+                <div className="@container pointer-events-none relative z-10 flex-1 w-full min-h-0 flex items-center justify-center overflow-visible">
                   <span
                     style={{
-                      fontSize: 'clamp(9.5rem, min(74cqw, 108cqh), 30rem)',
+                      fontSize: scoreAFontSize,
                       textShadow:
                         '0 -1px 0 rgba(255,255,255,0.45), 0 2px 0 #881337, 0 4px 0 #6B0F2B, 0 6px 0 #4C0519, 0 8px 0 #2E020E, 0 14px 16px rgba(0,0,0,0.75)',
                     }}
-                    className="font-black text-[#FF5468] leading-[0.78] tabular-nums tracking-tighter"
+                    className="font-black text-[#FF5468] leading-[0.75] tabular-nums tracking-tighter"
                   >
                     {scoreA}
                   </span>
                 </div>
 
-                {/* Tombol - / + Tim A (Terkunci di bawah, tidak terdesak angka) */}
+                {/* Tombol - / + Tim A */}
                 {isAdmin && (
                   <div className="relative z-20 flex items-center justify-center gap-4 shrink-0">
                     <button
                       type="button"
                       onClick={(e) => handleScore(e, 'A', -1)}
                       aria-label="Kurangi skor Tim A"
-                      className="touch-manipulation w-16 h-10 rounded-full bg-gradient-to-b from-[#2E364F] to-[#191E2E] hover:brightness-110 border border-slate-300/45 border-b-[4px] border-b-black active:border-b-0 active:translate-y-[2px] flex items-center justify-center text-white transition-transform duration-75 cursor-pointer shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)]"
+                      className="touch-manipulation w-16 h-9 rounded-full bg-gradient-to-b from-[#2E364F] to-[#191E2E] hover:brightness-110 border border-slate-300/45 border-b-[4px] border-b-black active:border-b-0 active:translate-y-[2px] flex items-center justify-center text-white transition-transform duration-75 cursor-pointer shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)]"
                     >
                       <Minus className="w-5 h-5 stroke-[2.75]" />
                     </button>
@@ -392,7 +402,7 @@ export function LiveScoreLandscape({
                       type="button"
                       onClick={(e) => handleScore(e, 'A', 1)}
                       aria-label="Tambah skor Tim A"
-                      className="touch-manipulation w-24 h-10 rounded-full bg-gradient-to-b from-[#FF758F] via-[#F43F5E] to-[#BE123C] hover:brightness-105 border border-rose-100 border-b-[4px] border-b-[#4C0519] active:border-b-0 active:translate-y-[2px] flex items-center justify-center text-white transition-transform duration-75 cursor-pointer shadow-[inset_0_2px_2px_rgba(255,255,255,0.75),0_6px_14px_rgba(0,0,0,0.5)]"
+                      className="touch-manipulation w-24 h-9 rounded-full bg-gradient-to-b from-[#FF758F] via-[#F43F5E] to-[#BE123C] hover:brightness-105 border border-rose-100 border-b-[4px] border-b-[#4C0519] active:border-b-0 active:translate-y-[2px] flex items-center justify-center text-white transition-transform duration-75 cursor-pointer shadow-[inset_0_2px_2px_rgba(255,255,255,0.75),0_6px_14px_rgba(0,0,0,0.5)]"
                     >
                       <Plus className="w-6 h-6 stroke-[3]" />
                     </button>
@@ -401,41 +411,41 @@ export function LiveScoreLandscape({
               </div>
 
               {/* Tim B - 3D Blue Glossy Bubble Pod */}
-              <div className="relative overflow-hidden rounded-[26px] bg-gradient-to-b from-[#1A385E] via-[#0F213B] to-[#081120] border-2 border-sky-400/70 border-b-[5px] border-b-black shadow-[inset_0_2px_3px_rgba(255,255,255,0.28),0_12px_26px_rgba(0,0,0,0.85)] px-2.5 py-2 flex flex-col items-center justify-between gap-1 min-h-0">
+              <div className="relative overflow-hidden rounded-[26px] bg-gradient-to-b from-[#1A385E] via-[#0F213B] to-[#081120] border-2 border-sky-400/70 border-b-[5px] border-b-black shadow-[inset_0_2px_3px_rgba(255,255,255,0.28),0_12px_26px_rgba(0,0,0,0.85)] px-2 py-1.5 flex flex-col items-center justify-between gap-0.5 min-h-0">
                 <div
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-x-4 top-1 h-7 rounded-full bg-gradient-to-b from-white/15 to-transparent blur-[1px]"
                 />
 
-                {/* Nama Pemain Tim B (Terkunci di atas, tidak terdesak angka) */}
+                {/* Nama Pemain Tim B */}
                 <div className="relative z-20 flex items-center justify-center w-full shrink-0">
-                  <span className="px-3.5 py-1 rounded-full bg-gradient-to-b from-sky-400/45 to-sky-700/45 border border-sky-300/65 border-b-[2px] border-b-black text-xs sm:text-sm font-black tracking-wide text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.3)] max-w-full truncate">
+                  <span className="px-3.5 py-0.5 rounded-full bg-gradient-to-b from-sky-400/45 to-sky-700/45 border border-sky-300/65 border-b-[2px] border-b-black text-xs sm:text-sm font-black tracking-wide text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.3)] max-w-full truncate">
                     {teamBLabel} · {setsB} SET
                   </span>
                 </div>
 
-                {/* Area Skor Tim B (@container mandiri agar angka maksimal tanpa menekan atas/bawah) */}
-                <div className="@container pointer-events-none relative z-10 flex-1 w-full min-h-0 flex items-center justify-center overflow-hidden">
+                {/* Area Skor Tim B */}
+                <div className="@container pointer-events-none relative z-10 flex-1 w-full min-h-0 flex items-center justify-center overflow-visible">
                   <span
                     style={{
-                      fontSize: 'clamp(9.5rem, min(74cqw, 108cqh), 30rem)',
+                      fontSize: scoreBFontSize,
                       textShadow:
                         '0 -1px 0 rgba(255,255,255,0.5), 0 2px 0 #0369A1, 0 4px 0 #075985, 0 6px 0 #0C4A6E, 0 8px 0 #082F49, 0 14px 16px rgba(0,0,0,0.75)',
                     }}
-                    className="font-black text-[#5CE1FF] leading-[0.78] tabular-nums tracking-tighter"
+                    className="font-black text-[#5CE1FF] leading-[0.75] tabular-nums tracking-tighter"
                   >
                     {scoreB}
                   </span>
                 </div>
 
-                {/* Tombol - / + Tim B (Terkunci di bawah, tidak terdesak angka) */}
+                {/* Tombol - / + Tim B */}
                 {isAdmin && (
                   <div className="relative z-20 flex items-center justify-center gap-4 shrink-0">
                     <button
                       type="button"
                       onClick={(e) => handleScore(e, 'B', -1)}
                       aria-label="Kurangi skor Tim B"
-                      className="touch-manipulation w-16 h-10 rounded-full bg-gradient-to-b from-[#2E364F] to-[#191E2E] hover:brightness-110 border border-slate-300/45 border-b-[4px] border-b-black active:border-b-0 active:translate-y-[2px] flex items-center justify-center text-white transition-transform duration-75 cursor-pointer shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)]"
+                      className="touch-manipulation w-16 h-9 rounded-full bg-gradient-to-b from-[#2E364F] to-[#191E2E] hover:brightness-110 border border-slate-300/45 border-b-[4px] border-b-black active:border-b-0 active:translate-y-[2px] flex items-center justify-center text-white transition-transform duration-75 cursor-pointer shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)]"
                     >
                       <Minus className="w-5 h-5 stroke-[2.75]" />
                     </button>
@@ -443,7 +453,7 @@ export function LiveScoreLandscape({
                       type="button"
                       onClick={(e) => handleScore(e, 'B', 1)}
                       aria-label="Tambah skor Tim B"
-                      className="touch-manipulation w-24 h-10 rounded-full bg-gradient-to-b from-[#7DD3FC] via-[#0EA5E9] to-[#0369A1] hover:brightness-105 border border-sky-100 border-b-[4px] border-b-[#082F49] active:border-b-0 active:translate-y-[2px] flex items-center justify-center text-black transition-transform duration-75 cursor-pointer shadow-[inset_0_2px_2px_rgba(255,255,255,0.8),0_6px_14px_rgba(0,0,0,0.5)]"
+                      className="touch-manipulation w-24 h-9 rounded-full bg-gradient-to-b from-[#7DD3FC] via-[#0EA5E9] to-[#0369A1] hover:brightness-105 border border-sky-100 border-b-[4px] border-b-[#082F49] active:border-b-0 active:translate-y-[2px] flex items-center justify-center text-black transition-transform duration-75 cursor-pointer shadow-[inset_0_2px_2px_rgba(255,255,255,0.8),0_6px_14px_rgba(0,0,0,0.5)]"
                     >
                       <Plus className="w-6 h-6 stroke-[3]" />
                     </button>
