@@ -49,6 +49,7 @@ interface PlayerRosterProps {
 }
 
 type RosterFilter = 'ALL' | 'PLAYED' | 0 | 1 | 2 | 3 | 4;
+type GenderFilter = 'ALL' | 'L' | 'P';
 
 export function PlayerRoster({
   totalPlayers,
@@ -69,6 +70,7 @@ export function PlayerRoster({
   onDeletePlayer,
 }: PlayerRosterProps) {
   const [filterCount, setFilterCount] = useState<RosterFilter>('ALL');
+  const [genderFilter, setGenderFilter] = useState<GenderFilter>('ALL');
   const [editingPlayer, setEditingPlayer] = useState<Player | null>(null);
   const [editName, setEditName] = useState('');
   const [editGender, setEditGender] = useState<'L' | 'P'>('L');
@@ -108,12 +110,22 @@ export function PlayerRoster({
     setEditingPlayer(null);
   };
 
-  // Hitung ringkasan Belum Main vs Sudah Main (di luar yang sudah pulang)
-  const belumMainCount = sortedDisplayPlayers.filter(
-    (p) => p.match_count === 0 && p.status !== 'OUT',
+  // Hitung total Laki-laki & Perempuan (aktif di sesi) serta yang sedang bermain
+  const activeSessionPlayers = sortedDisplayPlayers.filter(
+    (p) => p.status !== 'OUT',
+  );
+  const maleTotalCount = activeSessionPlayers.filter(
+    (p) => p.gender === 'L',
   ).length;
-  const sudahMainCount = sortedDisplayPlayers.filter(
-    (p) => p.match_count > 0 && p.status !== 'OUT',
+  const malePlayingCount = activeSessionPlayers.filter(
+    (p) => p.gender === 'L' && p.status === 'PLAYING',
+  ).length;
+
+  const femaleTotalCount = activeSessionPlayers.filter(
+    (p) => p.gender === 'P',
+  ).length;
+  const femalePlayingCount = activeSessionPlayers.filter(
+    (p) => p.gender === 'P' && p.status === 'PLAYING',
   ).length;
 
   // Hitung peringkat prioritas giliran berikutnya untuk pemain STANDBY yang belum masuk antrean
@@ -126,19 +138,24 @@ export function PlayerRoster({
     }
   }
 
+  const genderScopedPlayers =
+    genderFilter === 'ALL'
+      ? sortedDisplayPlayers
+      : sortedDisplayPlayers.filter((p) => p.gender === genderFilter);
+
   // Kelompokkan pemain untuk tampilan "Semua" agar jelas mana yang belum & mana yang sudah
-  const notPlayedStandby = sortedDisplayPlayers.filter(
+  const notPlayedStandby = genderScopedPlayers.filter(
     (p) => p.status === 'STANDBY' && p.match_count === 0,
   );
-  const playedStandby = sortedDisplayPlayers.filter(
+  const playedStandby = genderScopedPlayers.filter(
     (p) => p.status === 'STANDBY' && p.match_count > 0,
   );
-  const playingOrRest = sortedDisplayPlayers.filter(
+  const playingOrRest = genderScopedPlayers.filter(
     (p) => p.status === 'PLAYING' || p.status === 'REST',
   );
-  const outPlayers = sortedDisplayPlayers.filter((p) => p.status === 'OUT');
+  const outPlayers = genderScopedPlayers.filter((p) => p.status === 'OUT');
 
-  const filteredPlayers = sortedDisplayPlayers.filter((p) => {
+  const filteredPlayers = genderScopedPlayers.filter((p) => {
     if (filterCount === 'ALL') return true;
     if (filterCount === 'PLAYED') return p.match_count >= 1;
     if (filterCount === 4) return p.match_count >= 4;
@@ -349,63 +366,69 @@ export function PlayerRoster({
         </span>
       </div>
 
-      {/* Ringkasan Cepat: Belum Main vs Sudah Main */}
+      {/* Ringkasan Cepat: Jumlah Laki-laki & Perempuan + Sedang Bermain */}
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
-          onClick={() => setFilterCount(filterCount === 0 ? 'ALL' : 0)}
-          className={`px-3 py-2 rounded-2xl border text-left transition cursor-pointer flex items-center justify-between gap-2 ${
-            filterCount === 0
+          onClick={() =>
+            setGenderFilter(genderFilter === 'L' ? 'ALL' : 'L')
+          }
+          className={`px-3 py-2.5 rounded-2xl border text-left transition cursor-pointer flex flex-col justify-between gap-1 ${
+            genderFilter === 'L'
               ? 'bg-gradient-to-b from-[#FDE047] to-[#EAB308] text-black border-yellow-100 shadow-[0_6px_16px_rgba(245,184,46,0.35)]'
               : 'bg-gradient-to-b from-[#231F14] to-[#111218] text-white border-[#F5B82E]/45 hover:border-[#FDE047]'
           }`}
         >
-          <span className="flex items-center gap-1.5 text-[11px] font-black">
-            <Sparkles
-              className={`w-3.5 h-3.5 shrink-0 ${
-                filterCount === 0 ? 'text-black' : 'text-[#FDE047]'
+          <div className="flex items-center justify-between gap-1.5 w-full">
+            <span className="text-[11px] font-black">Laki-laki (L)</span>
+            <span
+              className={`px-2 py-0.5 rounded-full text-xs font-black ${
+                genderFilter === 'L'
+                  ? 'bg-black/20 text-black'
+                  : 'bg-[#FDE047]/20 text-[#FEF08A]'
               }`}
-            />
-            Belum Main (0x)
-          </span>
+            >
+              {maleTotalCount}
+            </span>
+          </div>
           <span
-            className={`px-2 py-0.5 rounded-full text-xs font-black ${
-              filterCount === 0
-                ? 'bg-black/20 text-black'
-                : 'bg-[#FDE047]/20 text-[#FEF08A]'
+            className={`text-[10px] font-extrabold ${
+              genderFilter === 'L' ? 'text-black/80' : 'text-emerald-300'
             }`}
           >
-            {belumMainCount}
+            Sedang main: {malePlayingCount}
           </span>
         </button>
 
         <button
           type="button"
           onClick={() =>
-            setFilterCount(filterCount === 'PLAYED' ? 'ALL' : 'PLAYED')
+            setGenderFilter(genderFilter === 'P' ? 'ALL' : 'P')
           }
-          className={`px-3 py-2 rounded-2xl border text-left transition cursor-pointer flex items-center justify-between gap-2 ${
-            filterCount === 'PLAYED'
-              ? 'bg-gradient-to-b from-emerald-300 to-emerald-500 text-black border-emerald-100 shadow-[0_6px_16px_rgba(16,185,129,0.35)]'
-              : 'bg-gradient-to-b from-[#13221D] to-[#101319] text-white border-emerald-500/40 hover:border-emerald-300'
+          className={`px-3 py-2.5 rounded-2xl border text-left transition cursor-pointer flex flex-col justify-between gap-1 ${
+            genderFilter === 'P'
+              ? 'bg-gradient-to-b from-pink-300 to-pink-500 text-black border-pink-100 shadow-[0_6px_16px_rgba(236,72,153,0.35)]'
+              : 'bg-gradient-to-b from-[#261421] to-[#121018] text-white border-pink-400/45 hover:border-pink-300'
           }`}
         >
-          <span className="flex items-center gap-1.5 text-[11px] font-black">
-            <CheckCircle2
-              className={`w-3.5 h-3.5 shrink-0 ${
-                filterCount === 'PLAYED' ? 'text-black' : 'text-emerald-300'
+          <div className="flex items-center justify-between gap-1.5 w-full">
+            <span className="text-[11px] font-black">Perempuan (P)</span>
+            <span
+              className={`px-2 py-0.5 rounded-full text-xs font-black ${
+                genderFilter === 'P'
+                  ? 'bg-black/20 text-black'
+                  : 'bg-pink-500/20 text-pink-200'
               }`}
-            />
-            Sudah Main (1x+)
-          </span>
+            >
+              {femaleTotalCount}
+            </span>
+          </div>
           <span
-            className={`px-2 py-0.5 rounded-full text-xs font-black ${
-              filterCount === 'PLAYED'
-                ? 'bg-black/20 text-black'
-                : 'bg-emerald-500/20 text-emerald-200'
+            className={`text-[10px] font-extrabold ${
+              genderFilter === 'P' ? 'text-black/80' : 'text-emerald-300'
             }`}
           >
-            {sudahMainCount}
+            Sedang main: {femalePlayingCount}
           </span>
         </button>
       </div>
@@ -416,7 +439,7 @@ export function PlayerRoster({
           [
             {
               id: 'ALL',
-              label: `Semua (${totalPlayers})`,
+              label: `Semua (${genderScopedPlayers.length})`,
               activeStyle: 'bg-white text-black border-white',
             },
             {
