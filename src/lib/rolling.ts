@@ -29,6 +29,21 @@ export function getSkillWeight(skill?: SkillLevel | string | null): number {
   return 2; // INTERMEDIATE default
 }
 
+function isMatchSkillCompatible(players: Player[]): boolean {
+  let hasBeginner = false;
+  let hasExpert = false;
+
+  for (const p of players) {
+    const w = getSkillWeight(p.skill_level);
+    if (w === 1) hasBeginner = true;
+    if (w === 3) hasExpert = true;
+  }
+
+  // Beginner dan Expert dilarang berada dalam satu pertandingan (baik setim maupun lawan),
+  // sehingga hanya membentuk 5 pasangan sah: Beg-Beg, Beg-Int, Int-Int, Int-Exp, Exp-Exp.
+  return !(hasBeginner && hasExpert);
+}
+
 export function detectCategoryFromTeams(
   teamA: Player[],
   teamB: Player[],
@@ -229,27 +244,131 @@ function splitFourByCategory(
   };
 }
 
-function pickTeamOfTwo(
+function pickCompatibleTeamOfTwo(
   pool: Player[],
   category: MatchCategory,
+  existingPlayers: Player[] = [],
 ): Player[] | null {
-  if (pool.length < 2) return null;
-  const males = pool.filter((p) => p.gender === 'L');
-  const females = pool.filter((p) => p.gender === 'P');
+  for (let i = 0; i < pool.length - 1; i++) {
+    for (let j = i + 1; j < pool.length; j++) {
+      const pair = [pool[i], pool[j]];
+      if (!isMatchSkillCompatible([...existingPlayers, ...pair])) continue;
 
-  if (category === 'MD') {
-    return males.length >= 2 ? [males[0], males[1]] : null;
+      if (category === 'MD' && !(pair[0].gender === 'L' && pair[1].gender === 'L')) {
+        continue;
+      }
+      if (category === 'WD' && !(pair[0].gender === 'P' && pair[1].gender === 'P')) {
+        continue;
+      }
+      if (category === 'XD' && pair[0].gender === pair[1].gender) {
+        continue;
+      }
+
+      return pair;
+    }
   }
-  if (category === 'WD') {
-    return females.length >= 2 ? [females[0], females[1]] : null;
-  }
-  if (category === 'XD') {
-    return males.length >= 1 && females.length >= 1
-      ? [males[0], females[0]]
-      : null;
+  return null;
+}
+
+function findBestSkillSplit(
+  candidates: Player[],
+  category: MatchCategory,
+): {
+  teamA: Player[];
+  teamB: Player[];
+  resolvedCategory: MatchCategory;
+} | null {
+  let bestSplit: {
+    teamA: Player[];
+    teamB: Player[];
+    resolvedCategory: MatchCategory;
+    isCloseBalance: boolean;
+    matchSum: number;
+    diff: number;
+    indexSum: number;
+  } | null = null;
+
+  for (let i = 0; i < candidates.length - 3; i++) {
+    for (let j = i + 1; j < candidates.length - 2; j++) {
+      for (let k = j + 1; k < candidates.length - 1; k++) {
+        for (let l = k + 1; l < candidates.length; l++) {
+          const four = [
+            candidates[i],
+            candidates[j],
+            candidates[k],
+            candidates[l],
+          ];
+
+          if (!isMatchSkillCompatible(four)) continue;
+
+          const pairings: [Player[], Player[]][] = [
+            [
+              [four[0], four[1]],
+              [four[2], four[3]],
+            ],
+            [
+              [four[0], four[2]],
+              [four[1], four[3]],
+            ],
+            [
+              [four[0], four[3]],
+              [four[1], four[2]],
+            ],
+          ];
+
+          const matchSum = four.reduce((acc, p) => acc + p.match_count, 0);
+          const indexSum = i + j + k + l;
+
+          for (const [tA, tB] of pairings) {
+            const detected = detectCategoryFromTeams(tA, tB);
+            if (category !== 'AUTO' && detected !== category) continue;
+
+            const wA =
+              getSkillWeight(tA[0].skill_level) +
+              getSkillWeight(tA[1].skill_level);
+            const wB =
+              getSkillWeight(tB[0].skill_level) +
+              getSkillWeight(tB[1].skill_level);
+            const diff = Math.abs(wA - wB);
+            const isCloseBalance = diff <= 1;
+
+            const isBetter =
+              !bestSplit ||
+              (isCloseBalance && !bestSplit.isCloseBalance) ||
+              (isCloseBalance === bestSplit.isCloseBalance &&
+                matchSum < bestSplit.matchSum) ||
+              (isCloseBalance === bestSplit.isCloseBalance &&
+                matchSum === bestSplit.matchSum &&
+                diff < bestSplit.diff) ||
+              (isCloseBalance === bestSplit.isCloseBalance &&
+                matchSum === bestSplit.matchSum &&
+                diff === bestSplit.diff &&
+                indexSum < bestSplit.indexSum);
+
+            if (isBetter) {
+              bestSplit = {
+                teamA: tA,
+                teamB: tB,
+                resolvedCategory: category === 'AUTO' ? detected : category,
+                isCloseBalance,
+                matchSum,
+                diff,
+                indexSum,
+              };
+            }
+          }
+        }
+      }
+    }
   }
 
-  return [pool[0], pool[1]];
+  return bestSplit
+    ? {
+        teamA: bestSplit.teamA,
+        teamB: bestSplit.teamB,
+        resolvedCategory: bestSplit.resolvedCategory,
+      }
+    : null;
 }
 
 function generateBalancedSkillMatch(
@@ -262,6 +381,15 @@ function generateBalancedSkillMatch(
     pool.filter((p) => (p.skill_level ?? 'INTERMEDIATE') === lvl);
 
   if (skillTeamA !== 'ANY' && skillTeamB !== 'ANY') {
+    if (
+      (skillTeamA === 'BEGINNER' && skillTeamB === 'EXPERT') ||
+      (skillTeamA === 'EXPERT' && skillTeamB === 'BEGINNER')
+    ) {
+      throw new Error(
+        'Pemain Beginner dan Expert tidak boleh dipertemukan dalam satu pertandingan.',
+      );
+    }
+
     if (skillTeamA === skillTeamB) {
       const samePool = byLevel(skillTeamA);
       const split = splitFourByCategory(samePool, category);
@@ -278,7 +406,7 @@ function generateBalancedSkillMatch(
     }
 
     const poolA = byLevel(skillTeamA);
-    const teamA = pickTeamOfTwo(poolA, category);
+    const teamA = pickCompatibleTeamOfTwo(poolA, category);
     if (!teamA) {
       throw new Error(
         `Pemain level ${formatSkillLabel(skillTeamA)} untuk Tim A kurang dari 2 orang sesuai kategori.`,
@@ -287,7 +415,7 @@ function generateBalancedSkillMatch(
 
     const usedIds = new Set(teamA.map((p) => p.id));
     const poolB = byLevel(skillTeamB).filter((p) => !usedIds.has(p.id));
-    const teamB = pickTeamOfTwo(poolB, category);
+    const teamB = pickCompatibleTeamOfTwo(poolB, category, teamA);
     if (!teamB) {
       throw new Error(
         `Pemain level ${formatSkillLabel(skillTeamB)} untuk Tim B kurang dari 2 orang sesuai kategori.`,
@@ -306,7 +434,7 @@ function generateBalancedSkillMatch(
 
   if (skillTeamA !== 'ANY' && skillTeamB === 'ANY') {
     const poolA = byLevel(skillTeamA);
-    const teamA = pickTeamOfTwo(poolA, category);
+    const teamA = pickCompatibleTeamOfTwo(poolA, category);
     if (!teamA) {
       throw new Error(
         `Pemain level ${formatSkillLabel(skillTeamA)} untuk Tim A kurang dari 2 orang.`,
@@ -314,9 +442,11 @@ function generateBalancedSkillMatch(
     }
     const usedIds = new Set(teamA.map((p) => p.id));
     const remaining = pool.filter((p) => !usedIds.has(p.id));
-    const teamB = pickTeamOfTwo(remaining, category);
+    const teamB = pickCompatibleTeamOfTwo(remaining, category, teamA);
     if (!teamB) {
-      throw new Error('Pemain standby untuk Tim B tidak mencukupi.');
+      throw new Error(
+        'Pemain standby yang seimbang levelnya untuk Tim B tidak mencukupi.',
+      );
     }
     return {
       teamA,
@@ -330,7 +460,7 @@ function generateBalancedSkillMatch(
 
   if (skillTeamA === 'ANY' && skillTeamB !== 'ANY') {
     const poolB = byLevel(skillTeamB);
-    const teamB = pickTeamOfTwo(poolB, category);
+    const teamB = pickCompatibleTeamOfTwo(poolB, category);
     if (!teamB) {
       throw new Error(
         `Pemain level ${formatSkillLabel(skillTeamB)} untuk Tim B kurang dari 2 orang.`,
@@ -338,9 +468,11 @@ function generateBalancedSkillMatch(
     }
     const usedIds = new Set(teamB.map((p) => p.id));
     const remaining = pool.filter((p) => !usedIds.has(p.id));
-    const teamA = pickTeamOfTwo(remaining, category);
+    const teamA = pickCompatibleTeamOfTwo(remaining, category, teamB);
     if (!teamA) {
-      throw new Error('Pemain standby untuk Tim A tidak mencukupi.');
+      throw new Error(
+        'Pemain standby yang seimbang levelnya untuk Tim A tidak mencukupi.',
+      );
     }
     return {
       teamA,
@@ -352,83 +484,20 @@ function generateBalancedSkillMatch(
     };
   }
 
-  const candidates = pool.slice(0, Math.min(pool.length, 8));
-  let bestSplit: {
-    teamA: Player[];
-    teamB: Player[];
-    resolvedCategory: MatchCategory;
-    diff: number;
-    matchSum: number;
-  } | null = null;
-
-  for (let i = 0; i < candidates.length - 3; i++) {
-    for (let j = i + 1; j < candidates.length - 2; j++) {
-      for (let k = j + 1; k < candidates.length - 1; k++) {
-        for (let l = k + 1; l < candidates.length; l++) {
-          const four = [
-            candidates[i],
-            candidates[j],
-            candidates[k],
-            candidates[l],
-          ];
-          const pairings: [Player[], Player[]][] = [
-            [
-              [four[0], four[1]],
-              [four[2], four[3]],
-            ],
-            [
-              [four[0], four[2]],
-              [four[1], four[3]],
-            ],
-            [
-              [four[0], four[3]],
-              [four[1], four[2]],
-            ],
-          ];
-
-          for (const [tA, tB] of pairings) {
-            const detected = detectCategoryFromTeams(tA, tB);
-            if (category !== 'AUTO' && detected !== category) continue;
-
-            const wA =
-              getSkillWeight(tA[0].skill_level) +
-              getSkillWeight(tA[1].skill_level);
-            const wB =
-              getSkillWeight(tB[0].skill_level) +
-              getSkillWeight(tB[1].skill_level);
-            const diff = Math.abs(wA - wB);
-            const matchSum = four.reduce((acc, p) => acc + p.match_count, 0);
-
-            if (
-              !bestSplit ||
-              diff < bestSplit.diff ||
-              (diff === bestSplit.diff && matchSum < bestSplit.matchSum)
-            ) {
-              bestSplit = {
-                teamA: tA,
-                teamB: tB,
-                resolvedCategory: category === 'AUTO' ? detected : category,
-                diff,
-                matchSum,
-              };
-            }
-          }
-        }
-      }
-    }
-  }
+  // Cari kombinasi terbaik pada 10 pemain teratas dulu agar giliran tetap terjaga;
+  // jika belum ketemu (misal komposisi level terpisah jauh), perluas ke seluruh pool standby.
+  const primaryCandidates = pool.slice(0, Math.min(pool.length, 10));
+  const bestSplit =
+    findBestSkillSplit(primaryCandidates, category) ??
+    (pool.length > 10 ? findBestSkillSplit(pool, category) : null);
 
   if (!bestSplit) {
     throw new Error(
-      `Pemain standby tidak mencukupi untuk kategori ${formatCategoryLabel(category)}.`,
+      `Belum ada 4 pemain standby dengan kombinasi level yang seimbang (tanpa Beginner vs Expert) untuk kategori ${formatCategoryLabel(category)}.`,
     );
   }
 
-  return {
-    teamA: bestSplit.teamA,
-    teamB: bestSplit.teamB,
-    resolvedCategory: bestSplit.resolvedCategory,
-  };
+  return bestSplit;
 }
 
 export function generateSpinMatch(
