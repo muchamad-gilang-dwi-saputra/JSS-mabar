@@ -1846,6 +1846,7 @@ export default function JSSMabarApp() {
               activeMatches={activeMatches}
               initialMatchId={selectedLiveMatchId}
               isAdmin={isAdmin}
+              onBackToArena={() => setMainTab("ARENA")}
               onUpdateScore={handleUpdateScore}
               onFinishSet={handleFinishSet}
               onResetMatchScore={handleResetMatchScore}

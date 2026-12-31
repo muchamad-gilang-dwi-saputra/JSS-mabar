@@ -10,6 +10,7 @@ import {
   Trophy,
   Minus,
   Plus,
+  LayoutGrid,
 } from 'lucide-react';
 import type { MatchWithSets } from './CourtBoard';
 
@@ -17,6 +18,7 @@ interface LiveScoreLandscapeProps {
   activeMatches: MatchWithSets[];
   initialMatchId?: string | null;
   isAdmin: boolean;
+  onBackToArena?: () => void;
   onUpdateScore: (
     match: MatchWithSets,
     team: 'A' | 'B',
@@ -32,6 +34,7 @@ export function LiveScoreLandscape({
   activeMatches,
   initialMatchId,
   isAdmin,
+  onBackToArena,
   onUpdateScore,
   onFinishSet,
   onResetMatchScore,
@@ -84,6 +87,12 @@ export function LiveScoreLandscape({
     if (!next) {
       setManualMatchId(null);
     }
+  };
+
+  const handleReturnToArena = () => {
+    setRotated(false);
+    setManualMatchId(null);
+    onBackToArena?.();
   };
 
   const clearLocalScoreCache = (matchId: string) => {
@@ -238,9 +247,10 @@ export function LiveScoreLandscape({
           style={stageStyle}
           className="bg-[#06080E] text-white p-1.5 sm:p-2 flex flex-col gap-1.5 select-none overflow-hidden"
         >
-          {/* Bar Atas Tunggal: Info Lapangan + Badge SET Aktif + Tombol Aksi */}
-          <div className="flex items-center justify-between gap-1.5 shrink-0 px-0.5">
-            <div className="flex items-center gap-1.5 overflow-x-auto min-w-0">
+          {/* Bar Atas 3 Kolom: Info Kiri | Tombol Arena & Antrean (Tengah) | Tombol Aksi Kanan */}
+          <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5 shrink-0 px-0.5">
+            {/* Kiri: Info Lapangan & Set */}
+            <div className="flex items-center gap-1 overflow-x-auto min-w-0 no-scrollbar">
               {activeMatches.map((m, idx) => {
                 const active = currentMatch?.id === m.id;
                 return (
@@ -254,33 +264,41 @@ export function LiveScoreLandscape({
                         : 'bg-gradient-to-b from-[#262E45] to-[#161B29] border-slate-400/40 text-slate-200 shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)]'
                     }`}
                   >
-                    {active ? '● ' : ''}LIVE · LAP. {m.court_number ?? idx + 1}
+                    {active ? '● ' : ''}LAP. {m.court_number ?? idx + 1}
                   </button>
                 );
               })}
 
               {currentMatch && (
-                <span className="px-2.5 py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold bg-gradient-to-b from-[#232B40] to-[#141826] border border-slate-400/35 border-b-[3px] border-b-black text-slate-200 whitespace-nowrap shadow-[inset_0_1px_1px_rgba(255,255,255,0.18)]">
-                  Partai #{currentMatch.match_number}
+                <span className="px-2 py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold bg-gradient-to-b from-[#232B40] to-[#141826] border border-slate-400/35 border-b-[3px] border-b-black text-slate-200 whitespace-nowrap shadow-[inset_0_1px_1px_rgba(255,255,255,0.18)]">
+                  #{currentMatch.match_number}
                   {currentMatch.category ? ` · ${currentMatch.category}` : ''}
                 </span>
               )}
 
-              {/* Badge SET Aktif di Bar Atas */}
               {currentMatch && (
-                <div className="px-2.5 py-1 rounded-full text-[10px] sm:text-[11px] font-black bg-gradient-to-b from-[#252D44] to-[#141926] border border-amber-300/55 border-b-[3px] border-b-black text-slate-100 whitespace-nowrap shadow-[inset_0_1px_1px_rgba(255,255,255,0.22)]">
+                <div className="px-2 py-1 rounded-full text-[10px] sm:text-[11px] font-black bg-gradient-to-b from-[#252D44] to-[#141926] border border-amber-300/55 border-b-[3px] border-b-black text-slate-100 whitespace-nowrap shadow-[inset_0_1px_1px_rgba(255,255,255,0.22)]">
                   <span className="text-[#FDE047]">SET {setNum}</span>{' '}
                   <span className="text-slate-300">
-                    ({teamALabel}:{' '}
-                    <span className="text-rose-300">{setsA}</span> -{' '}
-                    {teamBLabel}:{' '}
+                    (<span className="text-rose-300">{setsA}</span>-
                     <span className="text-sky-300">{setsB}</span>)
                   </span>
                 </div>
               )}
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            {/* Tengah: Tombol Langsung Kembali ke Menu Arena & Antrean */}
+            <button
+              type="button"
+              onClick={handleReturnToArena}
+              className="touch-manipulation inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-black bg-gradient-to-b from-emerald-300 via-emerald-400 to-emerald-500 hover:brightness-105 text-black border border-emerald-100 border-b-[3px] border-b-emerald-950 active:border-b-0 active:translate-y-[1px] transition cursor-pointer whitespace-nowrap shadow-[inset_0_1px_1px_rgba(255,255,255,0.85),0_4px_12px_rgba(16,185,129,0.35)] shrink-0"
+            >
+              <LayoutGrid className="w-3 h-3 stroke-[2.5]" />
+              Arena &amp; Antrean
+            </button>
+
+            {/* Kanan: Tombol Kontrol Skor & Portrait */}
+            <div className="flex items-center justify-end gap-1 overflow-x-auto min-w-0 no-scrollbar">
               {isAdmin && currentMatch && (
                 <>
                   <button
@@ -289,7 +307,7 @@ export function LiveScoreLandscape({
                     onClick={() =>
                       void handleMatchAction('reset', onResetMatchScore)
                     }
-                    className="touch-manipulation inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] sm:text-[11px] font-black bg-gradient-to-b from-[#2A334A] to-[#171C2B] hover:brightness-110 border border-slate-300/45 border-b-[3px] border-b-black active:border-b-0 active:translate-y-[1px] text-slate-100 transition cursor-pointer whitespace-nowrap shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)]"
+                    className="touch-manipulation inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] sm:text-[11px] font-black bg-gradient-to-b from-[#2A334A] to-[#171C2B] hover:brightness-110 border border-slate-300/45 border-b-[3px] border-b-black active:border-b-0 active:translate-y-[1px] text-slate-100 transition cursor-pointer whitespace-nowrap shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)]"
                   >
                     <RotateCcw className="w-3 h-3" />
                     Reset
@@ -299,10 +317,10 @@ export function LiveScoreLandscape({
                     type="button"
                     disabled={busyAction !== null}
                     onClick={() => void handleMatchAction('swap', onSwapSides)}
-                    className="touch-manipulation inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] sm:text-[11px] font-black bg-gradient-to-b from-sky-200 via-sky-400 to-sky-500 text-black border border-sky-100 border-b-[3px] border-b-sky-950 active:border-b-0 active:translate-y-[1px] hover:brightness-105 transition cursor-pointer whitespace-nowrap shadow-[inset_0_1px_1px_rgba(255,255,255,0.85)]"
+                    className="touch-manipulation inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] sm:text-[11px] font-black bg-gradient-to-b from-sky-200 via-sky-400 to-sky-500 text-black border border-sky-100 border-b-[3px] border-b-sky-950 active:border-b-0 active:translate-y-[1px] hover:brightness-105 transition cursor-pointer whitespace-nowrap shadow-[inset_0_1px_1px_rgba(255,255,255,0.85)]"
                   >
                     <ArrowLeftRight className="w-3 h-3" />
-                    Tukar Sisi
+                    Tukar
                   </button>
 
                   <button
@@ -312,7 +330,7 @@ export function LiveScoreLandscape({
                     className="touch-manipulation inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] sm:text-[11px] font-black bg-gradient-to-b from-[#FEF08A] via-[#FACC15] to-[#EAB308] text-black border border-yellow-100 border-b-[3px] border-b-[#92400E] active:border-b-0 active:translate-y-[1px] hover:brightness-105 transition cursor-pointer whitespace-nowrap shadow-[inset_0_1px_1px_rgba(255,255,255,0.85)]"
                   >
                     <Trophy className="w-3 h-3" />
-                    Simpan &amp; Lanjut Set {setNum + 1}
+                    Set {setNum + 1}
                   </button>
                 </>
               )}
@@ -320,7 +338,7 @@ export function LiveScoreLandscape({
               <button
                 type="button"
                 onClick={toggleLandscape}
-                className="touch-manipulation inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] sm:text-[11px] font-black bg-gradient-to-b from-[#333D59] to-[#1D2336] text-[#FDE047] border border-amber-300/50 border-b-[3px] border-b-black active:border-b-0 active:translate-y-[1px] cursor-pointer whitespace-nowrap shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)]"
+                className="touch-manipulation inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] sm:text-[11px] font-black bg-gradient-to-b from-[#333D59] to-[#1D2336] text-[#FDE047] border border-amber-300/50 border-b-[3px] border-b-black active:border-b-0 active:translate-y-[1px] cursor-pointer whitespace-nowrap shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)]"
               >
                 <Minimize2 className="w-3 h-3" />
                 Portrait
@@ -328,37 +346,40 @@ export function LiveScoreLandscape({
             </div>
           </div>
 
-          {/* 2 Kartu Skor 3D Bubble Raksasa Mentok Layar */}
+          {/* 2 Kartu Skor 3D Bubble Raksasa (Nama & Tombol -/+ Terkunci Rapi) */}
           {currentMatch ? (
             <div className="flex-1 min-h-0 grid grid-cols-2 gap-2">
               {/* Tim A - 3D Red Glossy Bubble Pod */}
-              <div className="@container relative overflow-hidden rounded-[26px] bg-gradient-to-b from-[#451A2B] via-[#27101B] to-[#14070D] border-2 border-rose-400/70 border-b-[5px] border-b-black shadow-[inset_0_2px_3px_rgba(255,255,255,0.28),0_12px_26px_rgba(0,0,0,0.85)] px-2 py-2 flex flex-col items-center justify-between min-h-0">
+              <div className="relative overflow-hidden rounded-[26px] bg-gradient-to-b from-[#451A2B] via-[#27101B] to-[#14070D] border-2 border-rose-400/70 border-b-[5px] border-b-black shadow-[inset_0_2px_3px_rgba(255,255,255,0.28),0_12px_26px_rgba(0,0,0,0.85)] px-2.5 py-2 flex flex-col items-center justify-between gap-1 min-h-0">
                 <div
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-x-4 top-1 h-7 rounded-full bg-gradient-to-b from-white/15 to-transparent blur-[1px]"
                 />
 
-                <div className="relative z-10 flex items-center justify-center w-full shrink-0">
-                  <span className="px-3.5 py-1 rounded-full bg-gradient-to-b from-rose-400/40 to-rose-700/40 border border-rose-300/60 border-b-[2px] border-b-black text-xs sm:text-sm font-black tracking-wide text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.3)] max-w-full truncate">
+                {/* Nama Pemain Tim A (Terkunci di atas, tidak terdesak angka) */}
+                <div className="relative z-20 flex items-center justify-center w-full shrink-0">
+                  <span className="px-3.5 py-1 rounded-full bg-gradient-to-b from-rose-400/45 to-rose-700/45 border border-rose-300/65 border-b-[2px] border-b-black text-xs sm:text-sm font-black tracking-wide text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.3)] max-w-full truncate">
                     {teamALabel} · {setsA} SET
                   </span>
                 </div>
 
-                <div className="pointer-events-none relative z-10 flex-1 w-full min-h-0 flex items-center justify-center">
+                {/* Area Skor Tim A (@container mandiri agar angka maksimal tanpa menekan atas/bawah) */}
+                <div className="@container pointer-events-none relative z-10 flex-1 w-full min-h-0 flex items-center justify-center overflow-hidden">
                   <span
                     style={{
-                      fontSize: 'clamp(9rem, min(58cqw, 66cqh), 25rem)',
+                      fontSize: 'clamp(9.5rem, min(74cqw, 108cqh), 30rem)',
                       textShadow:
                         '0 -1px 0 rgba(255,255,255,0.45), 0 2px 0 #881337, 0 4px 0 #6B0F2B, 0 6px 0 #4C0519, 0 8px 0 #2E020E, 0 14px 16px rgba(0,0,0,0.75)',
                     }}
-                    className="font-black text-[#FF5468] leading-[0.82] tabular-nums tracking-tighter"
+                    className="font-black text-[#FF5468] leading-[0.78] tabular-nums tracking-tighter"
                   >
                     {scoreA}
                   </span>
                 </div>
 
+                {/* Tombol - / + Tim A (Terkunci di bawah, tidak terdesak angka) */}
                 {isAdmin && (
-                  <div className="relative z-10 flex items-center justify-center gap-4 shrink-0">
+                  <div className="relative z-20 flex items-center justify-center gap-4 shrink-0">
                     <button
                       type="button"
                       onClick={(e) => handleScore(e, 'A', -1)}
@@ -380,33 +401,36 @@ export function LiveScoreLandscape({
               </div>
 
               {/* Tim B - 3D Blue Glossy Bubble Pod */}
-              <div className="@container relative overflow-hidden rounded-[26px] bg-gradient-to-b from-[#1A385E] via-[#0F213B] to-[#081120] border-2 border-sky-400/70 border-b-[5px] border-b-black shadow-[inset_0_2px_3px_rgba(255,255,255,0.28),0_12px_26px_rgba(0,0,0,0.85)] px-2 py-2 flex flex-col items-center justify-between min-h-0">
+              <div className="relative overflow-hidden rounded-[26px] bg-gradient-to-b from-[#1A385E] via-[#0F213B] to-[#081120] border-2 border-sky-400/70 border-b-[5px] border-b-black shadow-[inset_0_2px_3px_rgba(255,255,255,0.28),0_12px_26px_rgba(0,0,0,0.85)] px-2.5 py-2 flex flex-col items-center justify-between gap-1 min-h-0">
                 <div
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-x-4 top-1 h-7 rounded-full bg-gradient-to-b from-white/15 to-transparent blur-[1px]"
                 />
 
-                <div className="relative z-10 flex items-center justify-center w-full shrink-0">
-                  <span className="px-3.5 py-1 rounded-full bg-gradient-to-b from-sky-400/40 to-sky-700/40 border border-sky-300/60 border-b-[2px] border-b-black text-xs sm:text-sm font-black tracking-wide text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.3)] max-w-full truncate">
+                {/* Nama Pemain Tim B (Terkunci di atas, tidak terdesak angka) */}
+                <div className="relative z-20 flex items-center justify-center w-full shrink-0">
+                  <span className="px-3.5 py-1 rounded-full bg-gradient-to-b from-sky-400/45 to-sky-700/45 border border-sky-300/65 border-b-[2px] border-b-black text-xs sm:text-sm font-black tracking-wide text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.3)] max-w-full truncate">
                     {teamBLabel} · {setsB} SET
                   </span>
                 </div>
 
-                <div className="pointer-events-none relative z-10 flex-1 w-full min-h-0 flex items-center justify-center">
+                {/* Area Skor Tim B (@container mandiri agar angka maksimal tanpa menekan atas/bawah) */}
+                <div className="@container pointer-events-none relative z-10 flex-1 w-full min-h-0 flex items-center justify-center overflow-hidden">
                   <span
                     style={{
-                      fontSize: 'clamp(9rem, min(58cqw, 66cqh), 25rem)',
+                      fontSize: 'clamp(9.5rem, min(74cqw, 108cqh), 30rem)',
                       textShadow:
                         '0 -1px 0 rgba(255,255,255,0.5), 0 2px 0 #0369A1, 0 4px 0 #075985, 0 6px 0 #0C4A6E, 0 8px 0 #082F49, 0 14px 16px rgba(0,0,0,0.75)',
                     }}
-                    className="font-black text-[#5CE1FF] leading-[0.82] tabular-nums tracking-tighter"
+                    className="font-black text-[#5CE1FF] leading-[0.78] tabular-nums tracking-tighter"
                   >
                     {scoreB}
                   </span>
                 </div>
 
+                {/* Tombol - / + Tim B (Terkunci di bawah, tidak terdesak angka) */}
                 {isAdmin && (
-                  <div className="relative z-10 flex items-center justify-center gap-4 shrink-0">
+                  <div className="relative z-20 flex items-center justify-center gap-4 shrink-0">
                     <button
                       type="button"
                       onClick={(e) => handleScore(e, 'B', -1)}
