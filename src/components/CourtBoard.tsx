@@ -132,6 +132,23 @@ export function CourtBoard({
 
   return (
     <div className="space-y-6">
+      {/* BANNER INFO REQUEST MATCH KOMPE (KHUSUS MEMBER) */}
+      {!isAdmin && (
+        <div className="p-4 rounded-[28px] bg-gradient-to-b from-[#252B3F] via-[#171C2B] to-[#0E111B] border-2 border-[#FDE047]/60 border-b-[5px] border-b-black shadow-[inset_0_2px_2px_rgba(255,255,255,0.24),0_16px_34px_rgba(0,0,0,0.88)] flex items-center gap-3.5">
+          <span className="w-10 h-10 rounded-full bg-gradient-to-b from-[#FEF08A] via-[#FACC15] to-[#CA8A04] text-black flex items-center justify-center border border-yellow-100 shadow-[inset_0_2px_2px_rgba(255,255,255,0.85),0_4px_12px_rgba(245,184,46,0.45)] shrink-0">
+            <Sparkles className="w-5 h-5" />
+          </span>
+          <div className="space-y-0.5">
+            <p className="text-xs sm:text-sm font-black text-[#FEF08A] leading-snug">
+              Request match kompe bisa langsung ke admin
+            </p>
+            <p className="text-[11px] font-semibold text-slate-200 leading-snug">
+              Ingin main partai kompetitif atau atur pasangan lawan? Silakan konfirmasi langsung ke admin di lapangan.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* 1. LAPANGAN AKTIF */}
       <section className="p-4 sm:p-6 rounded-[34px] bg-gradient-to-b from-[#0E3F31] via-[#092920] to-[#051813] border-2 border-emerald-400/55 border-b-[6px] border-b-[#020B08] shadow-[inset_0_2px_2px_rgba(255,255,255,0.28),0_24px_55px_rgba(0,0,0,0.92)] space-y-5">
         <div className="flex items-center gap-3">
