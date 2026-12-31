@@ -1,8 +1,28 @@
 import { Match, MatchCategory, Player, SpinResult } from '@/types/mabar';
 
 export type SkillLevel = 'BEGINNER' | 'INTERMEDIATE' | 'EXPERT';
-export type SkillFilterOption = 'ANY' | SkillLevel;
+
+export type SymmetricSkillTemplate =
+  | 'BEG_BEG'
+  | 'BEG_INT'
+  | 'INT_INT'
+  | 'INT_EXP'
+  | 'EXP_EXP';
+
+export type SkillFilterOption =
+  | 'ANY'
+  | SkillLevel
+  | SymmetricSkillTemplate;
+
 export type SpinMode = 'FIFO' | 'RANDOM' | 'SKILL';
+
+const ALL_SYMMETRIC_TEMPLATES: SymmetricSkillTemplate[] = [
+  'BEG_BEG',
+  'BEG_INT',
+  'INT_INT',
+  'INT_EXP',
+  'EXP_EXP',
+];
 
 export function formatCategoryLabel(cat: MatchCategory): string {
   switch (cat) {
@@ -23,10 +43,41 @@ export function formatSkillLabel(skill?: SkillLevel | string | null): string {
   return 'Intermediate';
 }
 
+export function formatTeamTemplateLabel(
+  option: SkillFilterOption,
+): string {
+  switch (option) {
+    case 'BEG_BEG':
+      return 'Beg - Beg';
+    case 'BEG_INT':
+      return 'Beg - Int';
+    case 'INT_INT':
+      return 'Int - Int';
+    case 'INT_EXP':
+      return 'Int - Exp';
+    case 'EXP_EXP':
+      return 'Exp - Exp';
+    case 'BEGINNER':
+      return 'Beginner';
+    case 'INTERMEDIATE':
+      return 'Intermediate';
+    case 'EXPERT':
+      return 'Expert';
+    default:
+      return 'Semua Kombinasi (Seimbang)';
+  }
+}
+
 export function getSkillWeight(skill?: SkillLevel | string | null): number {
   if (skill === 'BEGINNER') return 1;
   if (skill === 'EXPERT') return 3;
   return 2; // INTERMEDIATE default
+}
+
+function normalizeSkill(skill?: SkillLevel | string | null): SkillLevel {
+  if (skill === 'BEGINNER') return 'BEGINNER';
+  if (skill === 'EXPERT') return 'EXPERT';
+  return 'INTERMEDIATE';
 }
 
 function isMatchSkillCompatible(players: Player[]): boolean {
@@ -39,9 +90,56 @@ function isMatchSkillCompatible(players: Player[]): boolean {
     if (w === 3) hasExpert = true;
   }
 
-  // Beginner dan Expert dilarang berada dalam satu pertandingan (baik setim maupun lawan),
-  // sehingga hanya membentuk 5 pasangan sah: Beg-Beg, Beg-Int, Int-Int, Int-Exp, Exp-Exp.
   return !(hasBeginner && hasExpert);
+}
+
+function classifyTeamTemplate(team: Player[]): SymmetricSkillTemplate | null {
+  if (team.length !== 2) return null;
+  const s1 = normalizeSkill(team[0].skill_level);
+  const s2 = normalizeSkill(team[1].skill_level);
+
+  if (s1 === 'BEGINNER' && s2 === 'BEGINNER') return 'BEG_BEG';
+  if (
+    (s1 === 'BEGINNER' && s2 === 'INTERMEDIATE') ||
+    (s1 === 'INTERMEDIATE' && s2 === 'BEGINNER')
+  ) {
+    return 'BEG_INT';
+  }
+  if (s1 === 'INTERMEDIATE' && s2 === 'INTERMEDIATE') return 'INT_INT';
+  if (
+    (s1 === 'INTERMEDIATE' && s2 === 'EXPERT') ||
+    (s1 === 'EXPERT' && s2 === 'INTERMEDIATE')
+  ) {
+    return 'INT_EXP';
+  }
+  if (s1 === 'EXPERT' && s2 === 'EXPERT') return 'EXP_EXP';
+
+  return null;
+}
+
+function expandFilterToTemplates(
+  option: SkillFilterOption,
+): SymmetricSkillTemplate[] {
+  switch (option) {
+    case 'BEG_BEG':
+      return ['BEG_BEG'];
+    case 'BEG_INT':
+      return ['BEG_INT'];
+    case 'INT_INT':
+      return ['INT_INT'];
+    case 'INT_EXP':
+      return ['INT_EXP'];
+    case 'EXP_EXP':
+      return ['EXP_EXP'];
+    case 'BEGINNER':
+      return ['BEG_BEG', 'BEG_INT'];
+    case 'INTERMEDIATE':
+      return ['BEG_INT', 'INT_INT', 'INT_EXP'];
+    case 'EXPERT':
+      return ['INT_EXP', 'EXP_EXP'];
+    default:
+      return ALL_SYMMETRIC_TEMPLATES;
+  }
 }
 
 export function detectCategoryFromTeams(
@@ -163,13 +261,10 @@ function buildRotationalPool(
     const group = byMatchCount.get(count) ?? [];
 
     if (count === 0) {
-      // Putaran ke-1: urut ketat sesuai urutan input awal (arrival_order)
       result.push(
         ...[...group].sort((a, b) => a.arrival_order - b.arrival_order),
       );
     } else {
-      // Putaran ke-2 dan seterusnya: acak (random) pemain yang sudah istirahat,
-      // sementara yang baru selesai main ditahan di urutan belakang kelompoknya
       const rested = group.filter((p) => !cooldownIds.has(p.id));
       const justFinished = shuffleArray(
         group.filter((p) => cooldownIds.has(p.id)),
@@ -244,47 +339,20 @@ function splitFourByCategory(
   };
 }
 
-function pickCompatibleTeamOfTwo(
-  pool: Player[],
-  category: MatchCategory,
-  existingPlayers: Player[] = [],
-): Player[] | null {
-  for (let i = 0; i < pool.length - 1; i++) {
-    for (let j = i + 1; j < pool.length; j++) {
-      const pair = [pool[i], pool[j]];
-      if (!isMatchSkillCompatible([...existingPlayers, ...pair])) continue;
-
-      if (category === 'MD' && !(pair[0].gender === 'L' && pair[1].gender === 'L')) {
-        continue;
-      }
-      if (category === 'WD' && !(pair[0].gender === 'P' && pair[1].gender === 'P')) {
-        continue;
-      }
-      if (category === 'XD' && pair[0].gender === pair[1].gender) {
-        continue;
-      }
-
-      return pair;
-    }
-  }
-  return null;
-}
-
-function findBestSkillSplit(
+function findSkillMatchSplit(
   candidates: Player[],
   category: MatchCategory,
-): {
-  teamA: Player[];
-  teamB: Player[];
-  resolvedCategory: MatchCategory;
-} | null {
+  allowedA: Set<SymmetricSkillTemplate>,
+  allowedB: Set<SymmetricSkillTemplate>,
+  requireSameTemplate: boolean,
+): SpinResult | null {
   let bestSplit: {
     teamA: Player[];
     teamB: Player[];
     resolvedCategory: MatchCategory;
-    isCloseBalance: boolean;
     matchSum: number;
     diff: number;
+    xdBonus: number;
     indexSum: number;
   } | null = null;
 
@@ -301,27 +369,43 @@ function findBestSkillSplit(
 
           if (!isMatchSkillCompatible(four)) continue;
 
-          const pairings: [Player[], Player[]][] = [
+          const rawPairings: [Player[], Player[]][] = [
             [
               [four[0], four[1]],
               [four[2], four[3]],
+            ],
+            [
+              [four[2], four[3]],
+              [four[0], four[1]],
             ],
             [
               [four[0], four[2]],
               [four[1], four[3]],
             ],
             [
+              [four[1], four[3]],
+              [four[0], four[2]],
+            ],
+            [
               [four[0], four[3]],
               [four[1], four[2]],
+            ],
+            [
+              [four[1], four[2]],
+              [four[0], four[3]],
             ],
           ];
 
           const matchSum = four.reduce((acc, p) => acc + p.match_count, 0);
           const indexSum = i + j + k + l;
 
-          for (const [tA, tB] of pairings) {
-            const detected = detectCategoryFromTeams(tA, tB);
-            if (category !== 'AUTO' && detected !== category) continue;
+          for (const [tA, tB] of rawPairings) {
+            const tplA = classifyTeamTemplate(tA);
+            const tplB = classifyTeamTemplate(tB);
+
+            if (!tplA || !tplB) continue;
+            if (!allowedA.has(tplA) || !allowedB.has(tplB)) continue;
+            if (requireSameTemplate && tplA !== tplB) continue;
 
             const wA =
               getSkillWeight(tA[0].skill_level) +
@@ -330,19 +414,25 @@ function findBestSkillSplit(
               getSkillWeight(tB[0].skill_level) +
               getSkillWeight(tB[1].skill_level);
             const diff = Math.abs(wA - wB);
-            const isCloseBalance = diff <= 1;
+            if (diff > 1) continue;
+
+            const detected = detectCategoryFromTeams(tA, tB);
+            if (category !== 'AUTO' && detected !== category) {
+              continue;
+            }
+
+            const xdBonus = category === 'AUTO' && detected === 'XD' ? 1 : 0;
 
             const isBetter =
               !bestSplit ||
-              (isCloseBalance && !bestSplit.isCloseBalance) ||
-              (isCloseBalance === bestSplit.isCloseBalance &&
-                matchSum < bestSplit.matchSum) ||
-              (isCloseBalance === bestSplit.isCloseBalance &&
-                matchSum === bestSplit.matchSum &&
-                diff < bestSplit.diff) ||
-              (isCloseBalance === bestSplit.isCloseBalance &&
-                matchSum === bestSplit.matchSum &&
+              matchSum < bestSplit.matchSum ||
+              (matchSum === bestSplit.matchSum && diff < bestSplit.diff) ||
+              (matchSum === bestSplit.matchSum &&
                 diff === bestSplit.diff &&
+                xdBonus > bestSplit.xdBonus) ||
+              (matchSum === bestSplit.matchSum &&
+                diff === bestSplit.diff &&
+                xdBonus === bestSplit.xdBonus &&
                 indexSum < bestSplit.indexSum);
 
             if (isBetter) {
@@ -350,9 +440,9 @@ function findBestSkillSplit(
                 teamA: tA,
                 teamB: tB,
                 resolvedCategory: category === 'AUTO' ? detected : category,
-                isCloseBalance,
                 matchSum,
                 diff,
+                xdBonus,
                 indexSum,
               };
             }
@@ -377,123 +467,44 @@ function generateBalancedSkillMatch(
   skillTeamA: SkillFilterOption,
   skillTeamB: SkillFilterOption,
 ): SpinResult {
-  const byLevel = (lvl: SkillLevel) =>
-    pool.filter((p) => (p.skill_level ?? 'INTERMEDIATE') === lvl);
+  const listA = expandFilterToTemplates(skillTeamA);
+  const listB = expandFilterToTemplates(skillTeamB);
 
-  if (skillTeamA !== 'ANY' && skillTeamB !== 'ANY') {
-    if (
-      (skillTeamA === 'BEGINNER' && skillTeamB === 'EXPERT') ||
-      (skillTeamA === 'EXPERT' && skillTeamB === 'BEGINNER')
-    ) {
-      throw new Error(
-        'Pemain Beginner dan Expert tidak boleh dipertemukan dalam satu pertandingan.',
-      );
-    }
+  const requireSameTemplate =
+    skillTeamA === 'ANY' || skillTeamB === 'ANY';
 
-    if (skillTeamA === skillTeamB) {
-      const samePool = byLevel(skillTeamA);
-      const split = splitFourByCategory(samePool, category);
-      if (!split) {
-        throw new Error(
-          `Pemain level ${formatSkillLabel(skillTeamA)} (${formatCategoryLabel(category)}) yang standby tidak mencukupi (tersedia ${samePool.length} orang).`,
-        );
-      }
-      return {
-        teamA: split.teamA,
-        teamB: split.teamB,
-        resolvedCategory: split.resolvedCategory,
-      };
-    }
+  const allowedA = new Set<SymmetricSkillTemplate>(
+    skillTeamA === 'ANY' && skillTeamB !== 'ANY' ? listB : listA,
+  );
+  const allowedB = new Set<SymmetricSkillTemplate>(
+    skillTeamB === 'ANY' && skillTeamA !== 'ANY' ? listA : listB,
+  );
 
-    const poolA = byLevel(skillTeamA);
-    const teamA = pickCompatibleTeamOfTwo(poolA, category);
-    if (!teamA) {
-      throw new Error(
-        `Pemain level ${formatSkillLabel(skillTeamA)} untuk Tim A kurang dari 2 orang sesuai kategori.`,
-      );
-    }
+  const primaryCandidates = pool.slice(0, Math.min(pool.length, 12));
+  const secondaryCandidates =
+    pool.length > 12 ? pool.slice(0, Math.min(pool.length, 20)) : null;
 
-    const usedIds = new Set(teamA.map((p) => p.id));
-    const poolB = byLevel(skillTeamB).filter((p) => !usedIds.has(p.id));
-    const teamB = pickCompatibleTeamOfTwo(poolB, category, teamA);
-    if (!teamB) {
-      throw new Error(
-        `Pemain level ${formatSkillLabel(skillTeamB)} untuk Tim B kurang dari 2 orang sesuai kategori.`,
-      );
-    }
-
-    return {
-      teamA,
-      teamB,
-      resolvedCategory:
-        category === 'AUTO'
-          ? detectCategoryFromTeams(teamA, teamB)
-          : category,
-    };
-  }
-
-  if (skillTeamA !== 'ANY' && skillTeamB === 'ANY') {
-    const poolA = byLevel(skillTeamA);
-    const teamA = pickCompatibleTeamOfTwo(poolA, category);
-    if (!teamA) {
-      throw new Error(
-        `Pemain level ${formatSkillLabel(skillTeamA)} untuk Tim A kurang dari 2 orang.`,
-      );
-    }
-    const usedIds = new Set(teamA.map((p) => p.id));
-    const remaining = pool.filter((p) => !usedIds.has(p.id));
-    const teamB = pickCompatibleTeamOfTwo(remaining, category, teamA);
-    if (!teamB) {
-      throw new Error(
-        'Pemain standby yang seimbang levelnya untuk Tim B tidak mencukupi.',
-      );
-    }
-    return {
-      teamA,
-      teamB,
-      resolvedCategory:
-        category === 'AUTO'
-          ? detectCategoryFromTeams(teamA, teamB)
-          : category,
-    };
-  }
-
-  if (skillTeamA === 'ANY' && skillTeamB !== 'ANY') {
-    const poolB = byLevel(skillTeamB);
-    const teamB = pickCompatibleTeamOfTwo(poolB, category);
-    if (!teamB) {
-      throw new Error(
-        `Pemain level ${formatSkillLabel(skillTeamB)} untuk Tim B kurang dari 2 orang.`,
-      );
-    }
-    const usedIds = new Set(teamB.map((p) => p.id));
-    const remaining = pool.filter((p) => !usedIds.has(p.id));
-    const teamA = pickCompatibleTeamOfTwo(remaining, category, teamB);
-    if (!teamA) {
-      throw new Error(
-        'Pemain standby yang seimbang levelnya untuk Tim A tidak mencukupi.',
-      );
-    }
-    return {
-      teamA,
-      teamB,
-      resolvedCategory:
-        category === 'AUTO'
-          ? detectCategoryFromTeams(teamA, teamB)
-          : category,
-    };
-  }
-
-  // Cari kombinasi terbaik pada 10 pemain teratas dulu agar giliran tetap terjaga;
-  // jika belum ketemu (misal komposisi level terpisah jauh), perluas ke seluruh pool standby.
-  const primaryCandidates = pool.slice(0, Math.min(pool.length, 10));
   const bestSplit =
-    findBestSkillSplit(primaryCandidates, category) ??
-    (pool.length > 10 ? findBestSkillSplit(pool, category) : null);
+    findSkillMatchSplit(
+      primaryCandidates,
+      category,
+      allowedA,
+      allowedB,
+      requireSameTemplate,
+    ) ??
+    (secondaryCandidates
+      ? findSkillMatchSplit(
+          secondaryCandidates,
+          category,
+          allowedA,
+          allowedB,
+          requireSameTemplate,
+        )
+      : null);
 
   if (!bestSplit) {
     throw new Error(
-      `Belum ada 4 pemain standby dengan kombinasi level yang seimbang (tanpa Beginner vs Expert) untuk kategori ${formatCategoryLabel(category)}.`,
+      `Pemain standby belum mencukupi atau kombinasi (${formatTeamTemplateLabel(skillTeamA)} vs ${formatTeamTemplateLabel(skillTeamB)}) tidak seimbang untuk ${formatCategoryLabel(category)}.`,
     );
   }
 

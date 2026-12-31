@@ -54,6 +54,56 @@ interface MatchmakingArenaProps {
   onStartMatch: () => void;
 }
 
+const SKILL_PRESETS: {
+  label: string;
+  a: SkillFilterOption;
+  b: SkillFilterOption;
+}[] = [
+  { label: 'Seimbang Otomatis', a: 'ANY', b: 'ANY' },
+  { label: 'Beg-Beg vs Beg-Beg', a: 'BEG_BEG', b: 'BEG_BEG' },
+  { label: 'Beg-Int vs Beg-Int', a: 'BEG_INT', b: 'BEG_INT' },
+  { label: 'Int-Int vs Int-Int', a: 'INT_INT', b: 'INT_INT' },
+  { label: 'Int-Exp vs Int-Exp', a: 'INT_EXP', b: 'INT_EXP' },
+  { label: 'Exp-Exp vs Exp-Exp', a: 'EXP_EXP', b: 'EXP_EXP' },
+];
+
+const TEAM_PAIR_OPTIONS: {
+  value: SkillFilterOption;
+  label: string;
+  colorClass: string;
+}[] = [
+  {
+    value: 'ANY',
+    label: 'Semua Kombinasi (Seimbang)',
+    colorClass: 'text-white',
+  },
+  {
+    value: 'BEG_BEG',
+    label: 'Beg - Beg',
+    colorClass: 'text-emerald-300',
+  },
+  {
+    value: 'BEG_INT',
+    label: 'Beg - Int',
+    colorClass: 'text-teal-300',
+  },
+  {
+    value: 'INT_INT',
+    label: 'Int - Int',
+    colorClass: 'text-amber-300',
+  },
+  {
+    value: 'INT_EXP',
+    label: 'Int - Exp',
+    colorClass: 'text-orange-300',
+  },
+  {
+    value: 'EXP_EXP',
+    label: 'Exp - Exp',
+    colorClass: 'text-rose-300',
+  },
+];
+
 export function MatchmakingArena({
   isAdmin,
   isFirstMatch,
@@ -161,7 +211,7 @@ export function MatchmakingArena({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-[11px] text-slate-200 font-semibold">
               {arenaMode === 'SKILL'
-                ? 'Pilih pertemuan level agar pertandingan seimbang'
+                ? 'Pilih pertemuan pasangan level agar pertandingan seimbang'
                 : isFirstMatch
                 ? 'Match #1 sesuai urutan kedatangan'
                 : 'Match berikutnya acak adil berdasarkan jumlah main'}
@@ -192,33 +242,12 @@ export function MatchmakingArena({
             </div>
           </div>
 
-          {/* Panel Pemilihan Level Ketemu Level (Khusus Mode SKILL) */}
+          {/* Panel Pemilihan Pasangan Level Ketemu Pasangan Level (Khusus Mode SKILL) */}
           {arenaMode === 'SKILL' && (
             <div className="p-4 rounded-[26px] bg-gradient-to-b from-[#1A2636] to-[#111824] border-2 border-emerald-400/55 space-y-3 shadow-[inset_0_1px_1px_rgba(255,255,255,0.18)]">
-              {/* Preset 1-Klik */}
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                {[
-                  {
-                    label: 'Seimbang Otomatis',
-                    a: 'ANY' as SkillFilterOption,
-                    b: 'ANY' as SkillFilterOption,
-                  },
-                  {
-                    label: 'Beginner vs Beginner',
-                    a: 'BEGINNER' as SkillFilterOption,
-                    b: 'BEGINNER' as SkillFilterOption,
-                  },
-                  {
-                    label: 'Intermediate vs Intermediate',
-                    a: 'INTERMEDIATE' as SkillFilterOption,
-                    b: 'INTERMEDIATE' as SkillFilterOption,
-                  },
-                  {
-                    label: 'Expert vs Expert',
-                    a: 'EXPERT' as SkillFilterOption,
-                    b: 'EXPERT' as SkillFilterOption,
-                  },
-                ].map((preset) => {
+              {/* Preset 1-Klik: Otomatis + 5 Pola Simetris */}
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5">
+                {SKILL_PRESETS.map((preset) => {
                   const active =
                     skillTeamA === preset.a && skillTeamB === preset.b;
                   return (
@@ -226,7 +255,7 @@ export function MatchmakingArena({
                       key={preset.label}
                       type="button"
                       onClick={() => applySkillPreset(preset.a, preset.b)}
-                      className={`px-3 py-1.5 rounded-full text-[11px] font-black border whitespace-nowrap transition cursor-pointer ${
+                      className={`px-3 py-1.5 rounded-full text-[11px] font-black border whitespace-nowrap shrink-0 transition cursor-pointer ${
                         active
                           ? 'bg-gradient-to-b from-emerald-200 to-emerald-400 text-black border-white/70 shadow'
                           : 'bg-[#263247] text-slate-100 border-slate-400/50 hover:border-emerald-300'
@@ -238,11 +267,11 @@ export function MatchmakingArena({
                 })}
               </div>
 
-              {/* Pilih Level Tim A vs Level Tim B */}
-              <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+              {/* Pilih Kombinasi 2 Pemain Tim A vs Tim B */}
+              <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-2">
                 <div className="space-y-1">
                   <label className="block text-[10px] font-black uppercase tracking-wider text-[#FDE047]">
-                    Level Tim A
+                    Pasangan Tim A (2 Pemain)
                   </label>
                   <select
                     value={skillTeamA}
@@ -251,37 +280,25 @@ export function MatchmakingArena({
                     }
                     className="w-full px-3 py-2 rounded-xl bg-[#2B3750] border-2 border-slate-400/60 text-xs font-black text-white focus:outline-none focus:border-emerald-300"
                   >
-                    <option value="ANY" className="bg-[#1A2030] text-white">
-                      Semua Level (Seimbang)
-                    </option>
-                    <option
-                      value="BEGINNER"
-                      className="bg-[#1A2030] text-emerald-300"
-                    >
-                      Beginner
-                    </option>
-                    <option
-                      value="INTERMEDIATE"
-                      className="bg-[#1A2030] text-amber-300"
-                    >
-                      Intermediate
-                    </option>
-                    <option
-                      value="EXPERT"
-                      className="bg-[#1A2030] text-rose-300"
-                    >
-                      Expert
-                    </option>
+                    {TEAM_PAIR_OPTIONS.map((opt) => (
+                      <option
+                        key={opt.value}
+                        value={opt.value}
+                        className={`bg-[#1A2030] ${opt.colorClass}`}
+                      >
+                        {opt.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
-                <span className="px-2.5 py-1 rounded-full bg-emerald-400/25 border border-emerald-300/60 text-[11px] font-black text-emerald-100 mt-4">
+                <span className="mx-auto px-2.5 py-1 rounded-full bg-emerald-400/25 border border-emerald-300/60 text-[11px] font-black text-emerald-100 sm:mt-4">
                   VS
                 </span>
 
                 <div className="space-y-1">
                   <label className="block text-[10px] font-black uppercase tracking-wider text-sky-300">
-                    Level Tim B
+                    Pasangan Tim B (2 Pemain)
                   </label>
                   <select
                     value={skillTeamB}
@@ -290,27 +307,15 @@ export function MatchmakingArena({
                     }
                     className="w-full px-3 py-2 rounded-xl bg-[#2B3750] border-2 border-slate-400/60 text-xs font-black text-white focus:outline-none focus:border-emerald-300"
                   >
-                    <option value="ANY" className="bg-[#1A2030] text-white">
-                      Semua Level (Seimbang)
-                    </option>
-                    <option
-                      value="BEGINNER"
-                      className="bg-[#1A2030] text-emerald-300"
-                    >
-                      Beginner
-                    </option>
-                    <option
-                      value="INTERMEDIATE"
-                      className="bg-[#1A2030] text-amber-300"
-                    >
-                      Intermediate
-                    </option>
-                    <option
-                      value="EXPERT"
-                      className="bg-[#1A2030] text-rose-300"
-                    >
-                      Expert
-                    </option>
+                    {TEAM_PAIR_OPTIONS.map((opt) => (
+                      <option
+                        key={opt.value}
+                        value={opt.value}
+                        className={`bg-[#1A2030] ${opt.colorClass}`}
+                      >
+                        {opt.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -504,7 +509,7 @@ export function MatchmakingArena({
             <p className="text-slate-100 text-sm font-bold">
               {isAdmin
                 ? arenaMode === 'SKILL'
-                  ? 'Pilih pertemuan level di atas lalu tekan SPIN SKILL.'
+                  ? 'Pilih pertemuan pasangan level di atas lalu tekan SPIN SKILL.'
                   : arenaMode === 'SPIN'
                   ? isFirstMatch
                     ? 'Match #1 akan mengambil 4 pemain teratas sesuai urutan kedatangan.'
