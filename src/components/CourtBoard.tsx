@@ -171,7 +171,7 @@ export function CourtBoard({
                   key={match.id}
                   className="p-4 sm:p-5 rounded-[30px] bg-gradient-to-b from-[#134D3C] via-[#0C3328] to-[#071F18] border-2 border-emerald-300/55 border-b-[5px] border-b-[#020B08] shadow-[inset_0_2px_2px_rgba(255,255,255,0.3),0_16px_34px_rgba(0,0,0,0.85)] space-y-4"
                 >
-                  {/* Top Pill Badges (Hanya Lapangan & Match, tanpa Pemanasan/Waktu/Play) */}
+                  {/* Top Pill Badges */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="px-3.5 py-1 rounded-full bg-gradient-to-b from-emerald-200 via-emerald-400 to-emerald-500 text-black text-xs font-black uppercase tracking-wider border border-emerald-100 border-b-[3px] border-b-emerald-800 shadow-[inset_0_1px_1px_rgba(255,255,255,0.8)]">
@@ -187,16 +187,12 @@ export function CourtBoard({
                   {/* Scoreboard Pods */}
                   <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-stretch gap-3">
                     {/* TIM A */}
-                    <div className="p-3.5 sm:p-4 rounded-[26px] bg-gradient-to-b from-[#2E1A26] via-[#1E121A] to-[#120A10] border-2 border-rose-400/55 border-b-[4px] border-b-black shadow-[inset_0_2px_2px_rgba(255,255,255,0.22),0_10px_22px_rgba(0,0,0,0.65)] flex flex-col items-center justify-center gap-1.5 text-center">
-                      <span className="px-2.5 py-0.5 rounded-full bg-rose-500/25 border border-rose-300/45 text-[10px] font-black uppercase tracking-wider text-rose-200">
-                        Tim A
+                    <div className="p-3.5 sm:p-4 rounded-[26px] bg-gradient-to-b from-[#2E1A26] via-[#1E121A] to-[#120A10] border-2 border-rose-400/55 border-b-[4px] border-b-black shadow-[inset_0_2px_2px_rgba(255,255,255,0.22),0_10px_22px_rgba(0,0,0,0.65)] flex flex-col items-center justify-center gap-2 text-center">
+                      <span className="px-3.5 py-1 rounded-full bg-rose-500/25 border border-rose-300/45 text-xs sm:text-sm font-black tracking-wide text-rose-200 max-w-full break-words">
+                        {match.team_a.map((p) => p.name).join(' & ')}
                       </span>
 
-                      <p className="text-sm sm:text-base font-black text-white leading-snug break-words w-full">
-                        {match.team_a.map((p) => p.name).join(' & ')}
-                      </p>
-
-                      <span className="text-4xl sm:text-5xl font-black text-rose-400 tabular-nums pt-0.5">
+                      <span className="text-4xl sm:text-5xl font-black text-rose-400 tabular-nums">
                         {scoreA}
                       </span>
                     </div>
@@ -248,16 +244,12 @@ export function CourtBoard({
                     </div>
 
                     {/* TIM B */}
-                    <div className="p-3.5 sm:p-4 rounded-[26px] bg-gradient-to-b from-[#172B42] via-[#101E2E] to-[#0A131F] border-2 border-sky-400/55 border-b-[4px] border-b-black shadow-[inset_0_2px_2px_rgba(255,255,255,0.22),0_10px_22px_rgba(0,0,0,0.65)] flex flex-col items-center justify-center gap-1.5 text-center">
-                      <span className="px-2.5 py-0.5 rounded-full bg-sky-500/25 border border-sky-300/45 text-[10px] font-black uppercase tracking-wider text-sky-200">
-                        Tim B
+                    <div className="p-3.5 sm:p-4 rounded-[26px] bg-gradient-to-b from-[#172B42] via-[#101E2E] to-[#0A131F] border-2 border-sky-400/55 border-b-[4px] border-b-black shadow-[inset_0_2px_2px_rgba(255,255,255,0.22),0_10px_22px_rgba(0,0,0,0.65)] flex flex-col items-center justify-center gap-2 text-center">
+                      <span className="px-3.5 py-1 rounded-full bg-sky-500/25 border border-sky-300/45 text-xs sm:text-sm font-black tracking-wide text-sky-200 max-w-full break-words">
+                        {match.team_b.map((p) => p.name).join(' & ')}
                       </span>
 
-                      <p className="text-sm sm:text-base font-black text-white leading-snug break-words w-full">
-                        {match.team_b.map((p) => p.name).join(' & ')}
-                      </p>
-
-                      <span className="text-4xl sm:text-5xl font-black text-sky-400 tabular-nums pt-0.5">
+                      <span className="text-4xl sm:text-5xl font-black text-sky-400 tabular-nums">
                         {scoreB}
                       </span>
                     </div>
