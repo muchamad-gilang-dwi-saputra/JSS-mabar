@@ -32,6 +32,7 @@ interface SessionBarProps {
   unpaidCount: number;
   totalPlayers: number;
   isAdmin: boolean;
+  isPaymentHiddenForMember?: boolean;
   onCreateSession: (copyFromLatest: boolean) => void;
   onOpenScheduleModal: () => void;
 }
@@ -48,6 +49,7 @@ export function SessionBar({
   unpaidCount,
   totalPlayers,
   isAdmin,
+  isPaymentHiddenForMember = true,
   onCreateSession,
   onOpenScheduleModal,
 }: SessionBarProps) {
@@ -195,8 +197,12 @@ export function SessionBar({
             </button>
           </div>
         ) : (
-          /* Member (Non-Admin): 3 Kolom Atas Ringkas + 1 Bar Panjang Bawah */
-          <div className="grid grid-cols-3 gap-2">
+          /* Member (Non-Admin): 2 Kolom jika Kas di-hide, atau 3 Kolom jika Kas di-unhide */
+          <div
+            className={`grid ${
+              isPaymentHiddenForMember ? 'grid-cols-2' : 'grid-cols-3'
+            } gap-2`}
+          >
             <button
               type="button"
               onClick={() => onTabChange('ARENA')}
@@ -207,7 +213,9 @@ export function SessionBar({
               }`}
             >
               <Trophy className="w-4 h-4 shrink-0" />
-              <span>Arena</span>
+              <span>
+                {isPaymentHiddenForMember ? 'Arena & Antrean' : 'Arena'}
+              </span>
             </button>
 
             <button
@@ -223,33 +231,37 @@ export function SessionBar({
               <span>Member ({totalPlayers})</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => onTabChange('PAYMENT')}
-              className={`w-full flex items-center justify-center gap-1.5 px-2.5 py-3 rounded-2xl text-xs font-black transition cursor-pointer border-b-4 active:translate-y-[1px] ${
-                mainTab === 'PAYMENT'
-                  ? 'bg-gradient-to-b from-white to-zinc-200 text-black border-zinc-500 shadow-[0_6px_16px_rgba(255,255,255,0.28)]'
-                  : 'bg-gradient-to-b from-zinc-800 to-zinc-950 text-zinc-200 border border-zinc-700 border-b-black'
-              }`}
-            >
-              <Wallet className="w-4 h-4 shrink-0" />
-              <span>Kas</span>
-              <span
-                className={`px-1.5 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
-                  unpaidCount === 0
-                    ? 'bg-emerald-500 text-black'
-                    : 'bg-rose-500 text-white'
+            {!isPaymentHiddenForMember && (
+              <button
+                type="button"
+                onClick={() => onTabChange('PAYMENT')}
+                className={`w-full flex items-center justify-center gap-1.5 px-2.5 py-3 rounded-2xl text-xs font-black transition cursor-pointer border-b-4 active:translate-y-[1px] ${
+                  mainTab === 'PAYMENT'
+                    ? 'bg-gradient-to-b from-white to-zinc-200 text-black border-zinc-500 shadow-[0_6px_16px_rgba(255,255,255,0.28)]'
+                    : 'bg-gradient-to-b from-zinc-800 to-zinc-950 text-zinc-200 border border-zinc-700 border-b-black'
                 }`}
               >
-                {paidCount}/{totalPlayers}
-              </span>
-            </button>
+                <Wallet className="w-4 h-4 shrink-0" />
+                <span>Kas</span>
+                <span
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
+                    unpaidCount === 0
+                      ? 'bg-emerald-500 text-black'
+                      : 'bg-rose-500 text-white'
+                  }`}
+                >
+                  {paidCount}/{totalPlayers}
+                </span>
+              </button>
+            )}
 
             {/* Bar Panjang Bawah (Member): History Pertandingan */}
             <button
               type="button"
               onClick={() => onTabChange('HISTORY')}
-              className={`col-span-3 w-full flex items-center justify-center gap-2 px-3.5 py-3 rounded-2xl text-xs font-black transition cursor-pointer border-b-4 active:translate-y-[1px] ${
+              className={`${
+                isPaymentHiddenForMember ? 'col-span-2' : 'col-span-3'
+              } w-full flex items-center justify-center gap-2 px-3.5 py-3 rounded-2xl text-xs font-black transition cursor-pointer border-b-4 active:translate-y-[1px] ${
                 mainTab === 'HISTORY'
                   ? 'bg-gradient-to-b from-sky-300 to-sky-500 text-black border-sky-700 shadow-[0_6px_16px_rgba(56,189,248,0.35)]'
                   : 'bg-gradient-to-b from-zinc-800 to-zinc-950 text-zinc-200 border border-zinc-700 border-b-black hover:border-sky-400/60'

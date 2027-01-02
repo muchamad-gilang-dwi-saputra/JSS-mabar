@@ -71,6 +71,7 @@ const emptySubscribe = () => () => {};
 type SessionWithArchive = Session & {
   is_completed?: boolean | null;
   is_hidden?: boolean | null;
+  hide_payment?: boolean | null;
 };
 
 type NotificationInput =
@@ -535,6 +536,7 @@ export default function JSSMabarApp() {
         title: `Mabar JSS ${selectedDate}`,
         is_completed: false,
         is_hidden: false,
+        hide_payment: true,
       })
       .select()
       .single();
@@ -624,6 +626,28 @@ export default function JSSMabarApp() {
     await fetchSessionData(selectedDate);
   };
 
+  const handleTogglePaymentHidden = async (session: SessionWithArchive) => {
+    if (!isAdmin) return;
+    setErrorMsg("");
+    const currentHidden = session.hide_payment ?? true;
+    const nextHidden = !currentHidden;
+
+    const { error } = await supabase
+      .from("sessions")
+      .update({ hide_payment: nextHidden })
+      .eq("id", session.id);
+
+    if (error) {
+      setErrorMsg(
+        "Pastikan kolom hide_payment sudah ditambahkan di Supabase SQL Editor.",
+      );
+      return;
+    }
+
+    await fetchSessions();
+    await fetchSessionData(selectedDate);
+  };
+
   const handleSaveBulkSchedules = async (
     items: { play_date: string; title: string }[],
   ) => {
@@ -657,6 +681,7 @@ export default function JSSMabarApp() {
             title: item.title,
             is_completed: false,
             is_hidden: false,
+            hide_payment: true,
           })
           .select()
           .single();
@@ -1479,8 +1504,14 @@ export default function JSSMabarApp() {
     return <main className="min-h-screen bg-[#07090F]" />;
   }
 
+  const isPaymentHiddenForMember = currentSession?.hide_payment ?? true;
+
   const effectiveMainTab: MainTab =
-    !isAdmin && mainTab === "LIVE_SCORE" ? "ARENA" : mainTab;
+    !isAdmin &&
+    (mainTab === "LIVE_SCORE" ||
+      (mainTab === "PAYMENT" && isPaymentHiddenForMember))
+      ? "ARENA"
+      : mainTab;
 
   const todayStr = new Date().toLocaleDateString("en-CA");
 
@@ -1649,6 +1680,7 @@ export default function JSSMabarApp() {
             unpaidCount={unpaidCount}
             totalPlayers={players.length}
             isAdmin={isAdmin}
+            isPaymentHiddenForMember={isPaymentHiddenForMember}
             onCreateSession={createSession}
             onOpenScheduleModal={() => setShowScheduleModal(true)}
           />
@@ -1714,6 +1746,24 @@ export default function JSSMabarApp() {
                     <>
                       <EyeOff className="w-3.5 h-3.5 text-slate-300" />
                       Hide dari Member
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleTogglePaymentHidden(currentSession)}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-extrabold bg-gradient-to-b from-[#2E3752] to-[#1B2133] hover:from-[#384363] border border-slate-400/50 border-b-[3px] border-b-black text-white transition cursor-pointer whitespace-nowrap shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)]"
+                >
+                  {isPaymentHiddenForMember ? (
+                    <>
+                      <Eye className="w-3.5 h-3.5 text-[#FDE047]" />
+                      Tampilkan Kas
+                    </>
+                  ) : (
+                    <>
+                      <EyeOff className="w-3.5 h-3.5 text-emerald-300" />
+                      Hide Kas
                     </>
                   )}
                 </button>
