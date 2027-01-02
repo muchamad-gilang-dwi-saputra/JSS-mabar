@@ -55,6 +55,10 @@ export function SessionBar({
     a.play_date.localeCompare(b.play_date),
   );
 
+  const cleanSessionTitle = currentSession?.title
+    ? currentSession.title.replace(/\s*\d{4}-\d{2}-\d{2}$/, '').trim()
+    : '';
+
   return (
     <section className="p-4 sm:p-5 rounded-[30px] bg-gradient-to-b from-[#13151E] to-[#08080B] border border-zinc-700/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_16px_36px_rgba(0,0,0,0.88)] space-y-3.5">
       {/* Baris 1: Pilih Tanggal & Pill Jadwal Terdaftar */}
@@ -191,7 +195,7 @@ export function SessionBar({
             </button>
           </div>
         ) : (
-          /* Member (Non-Admin): 3 Kolom Atas + 1 Bar Panjang Bawah */
+          /* Member (Non-Admin): 3 Kolom Atas Ringkas + 1 Bar Panjang Bawah */
           <div className="grid grid-cols-3 gap-2">
             <button
               type="button"
@@ -203,7 +207,7 @@ export function SessionBar({
               }`}
             >
               <Trophy className="w-4 h-4 shrink-0" />
-              <span className="truncate">Arena &amp; Antrean</span>
+              <span>Arena</span>
             </button>
 
             <button
@@ -216,7 +220,7 @@ export function SessionBar({
               }`}
             >
               <Users className="w-4 h-4 shrink-0" />
-              <span className="truncate">Member ({totalPlayers})</span>
+              <span>Member ({totalPlayers})</span>
             </button>
 
             <button
@@ -229,7 +233,7 @@ export function SessionBar({
               }`}
             >
               <Wallet className="w-4 h-4 shrink-0" />
-              <span className="truncate">Pembayaran</span>
+              <span>Kas</span>
               <span
                 className={`px-1.5 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
                   unpaidCount === 0
@@ -302,7 +306,7 @@ export function SessionBar({
       )}
 
       {/* Baris 3: Keterangan Jadwal */}
-      {currentSession?.title && (
+      {currentSession && (
         <div className="px-4 py-2 rounded-full bg-black/85 border border-zinc-800/90 flex items-center justify-between gap-2 overflow-x-auto">
           <div className="flex items-center gap-2 text-xs font-extrabold text-[#F5B82E] whitespace-nowrap">
             <Clock className="w-4 h-4 shrink-0" />
@@ -315,8 +319,13 @@ export function SessionBar({
                   month: 'long',
                   year: 'numeric',
                 },
-              )}{' '}
-              — <span className="text-white">{currentSession.title}</span>
+              )}
+              {cleanSessionTitle && (
+                <>
+                  {' '}
+                  — <span className="text-white">{cleanSessionTitle}</span>
+                </>
+              )}
             </span>
           </div>
         </div>

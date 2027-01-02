@@ -207,7 +207,7 @@ export function PlayerRoster({
     return (
       <div
         key={p.id}
-        className={`w-full p-3.5 rounded-[24px] border transition flex items-center justify-between gap-4 ${
+        className={`w-full p-3.5 rounded-[24px] border transition flex items-center justify-between gap-3 ${
           p.status === 'OUT'
             ? 'bg-zinc-950/60 border-zinc-800/70 opacity-60'
             : p.status === 'PLAYING'
@@ -217,24 +217,36 @@ export function PlayerRoster({
                 : 'bg-gradient-to-b from-[#171923] to-[#0B0C10] border-zinc-700/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_8px_20px_rgba(0,0,0,0.75)]'
         }`}
       >
-        {/* Kiri: Nomor Datang 3D + Nama Lengkap Tanpa Terpotong */}
-        <div className="flex items-center gap-3 shrink-0">
-          <div
-            title={`Urutan datang #${p.arrival_order}`}
-            className={`w-10 h-10 rounded-2xl border shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_4px_10px_rgba(0,0,0,0.8)] flex items-center justify-center text-xs font-black shrink-0 ${
-              isUnplayed
-                ? 'bg-gradient-to-b from-[#FDE047] to-[#CA8A04] text-black border-yellow-200'
-                : 'bg-gradient-to-b from-zinc-800 to-black text-white border-zinc-600/80'
-            }`}
-          >
-            #{p.arrival_order}
-          </div>
+        {/* Kiri: Nomor Datang (Khusus Admin) + Nama & Status */}
+        <div
+          className={`flex items-center gap-3 ${
+            isAdmin ? 'shrink-0' : 'min-w-0 flex-1'
+          }`}
+        >
+          {isAdmin && (
+            <div
+              title={`Urutan datang #${p.arrival_order}`}
+              className={`w-10 h-10 rounded-2xl border shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_4px_10px_rgba(0,0,0,0.8)] flex items-center justify-center text-xs font-black shrink-0 ${
+                isUnplayed
+                  ? 'bg-gradient-to-b from-[#FDE047] to-[#CA8A04] text-black border-yellow-200'
+                  : 'bg-gradient-to-b from-zinc-800 to-black text-white border-zinc-600/80'
+              }`}
+            >
+              #{p.arrival_order}
+            </div>
+          )}
 
-          <div className="space-y-1">
-            <div className="flex items-center gap-1.5 whitespace-nowrap">
-              <span className="font-black text-sm text-white">{p.name}</span>
+          <div className="space-y-1 min-w-0">
+            <div className="flex items-center gap-1.5">
               <span
-                className={`text-xs font-black ${
+                className={`font-black text-sm text-white ${
+                  isAdmin ? 'whitespace-nowrap' : 'truncate'
+                }`}
+              >
+                {p.name}
+              </span>
+              <span
+                className={`text-xs font-black shrink-0 ${
                   p.gender === 'P' ? 'text-pink-400' : 'text-[#F5B82E]'
                 }`}
               >
@@ -242,47 +254,49 @@ export function PlayerRoster({
               </span>
             </div>
 
-            <p className={`text-[11px] whitespace-nowrap ${statusColor}`}>
-              {statusText}
-            </p>
+            <p className={`text-[11px] truncate ${statusColor}`}>{statusText}</p>
 
-            <div className="flex items-center gap-1.5 whitespace-nowrap">
-              {turnRank !== undefined && (
-                <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${
-                    isUnplayed
-                      ? 'bg-[#FDE047]/20 text-[#FEF08A] border-[#FDE047]/60'
-                      : 'bg-zinc-800/90 text-zinc-200 border-zinc-600/70'
-                  }`}
-                >
-                  Giliran #{turnRank}
-                </span>
-              )}
+            {(turnRank !== undefined || isAdmin) && (
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {turnRank !== undefined && (
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${
+                      isUnplayed
+                        ? 'bg-[#FDE047]/20 text-[#FEF08A] border-[#FDE047]/60'
+                        : 'bg-zinc-800/90 text-zinc-200 border-zinc-600/70'
+                    }`}
+                  >
+                    Giliran #{turnRank}
+                  </span>
+                )}
 
-              {isAdmin && (
-                <span
-                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border shadow-inner ${getSkillBubbleStyle(
-                    p.skill_level,
-                  )}`}
-                >
-                  {formatSkillLabel(p.skill_level)}
-                </span>
-              )}
+                {isAdmin && (
+                  <>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border shadow-inner ${getSkillBubbleStyle(
+                        p.skill_level,
+                      )}`}
+                    >
+                      {formatSkillLabel(p.skill_level)}
+                    </span>
 
-              <span
-                className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border ${
-                  p.is_paid
-                    ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/50'
-                    : 'bg-rose-500/20 text-rose-200 border-rose-400/50'
-                }`}
-              >
-                {p.is_paid ? 'Lunas' : 'Belum'}
-              </span>
-            </div>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border ${
+                        p.is_paid
+                          ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/50'
+                          : 'bg-rose-500/20 text-rose-200 border-rose-400/50'
+                      }`}
+                    >
+                      {p.is_paid ? 'Lunas' : 'Belum'}
+                    </span>
+                  </>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Kanan: Badge Main + Tombol Aksi 3D */}
+        {/* Kanan: Badge Main + Tombol Aksi 3D (Admin) */}
         <div className="flex items-center gap-1.5 shrink-0">
           <span
             className={`px-3 py-1 rounded-full text-[11px] border whitespace-nowrap ${badge.style}`}
@@ -360,10 +374,12 @@ export function PlayerRoster({
           <span>Daftar Member ({totalPlayers})</span>
         </h2>
 
-        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-zinc-900/90 border border-zinc-700/80 text-[10px] font-extrabold text-zinc-300 shrink-0">
-          <ArrowLeftRight className="w-3 h-3 text-[#F5B82E]" />
-          Geser ↔ / ↕
-        </span>
+        {isAdmin && (
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-zinc-900/90 border border-zinc-700/80 text-[10px] font-extrabold text-zinc-300 shrink-0">
+            <ArrowLeftRight className="w-3 h-3 text-[#F5B82E]" />
+            Geser ↔ / ↕
+          </span>
+        )}
       </div>
 
       {/* Ringkasan Cepat: Jumlah Laki-laki & Perempuan + Sedang Bermain */}
@@ -534,14 +550,18 @@ export function PlayerRoster({
         </form>
       )}
 
-      {/* Kotak Daftar Member dengan Scrollbar Atas-Bawah (Kanan) & Kanan-Kiri (Bawah) */}
+      {/* Kotak Daftar Member */}
       {filteredPlayers.length === 0 ? (
         <p className="text-xs text-zinc-400 text-center py-8">
           Tidak ada member pada kategori ini.
         </p>
       ) : (
-        <div className="w-full max-h-[540px] overflow-y-scroll overflow-x-scroll rounded-2xl border border-zinc-800/90 bg-black/50 p-2">
-          <div className="min-w-full w-max space-y-3">
+        <div
+          className={`w-full max-h-[540px] overflow-y-auto rounded-2xl border border-zinc-800/90 bg-black/50 p-2 ${
+            isAdmin ? 'overflow-x-scroll' : 'overflow-x-hidden'
+          }`}
+        >
+          <div className={`${isAdmin ? 'min-w-full w-max' : 'w-full'} space-y-3`}>
             {filterCount === 'ALL' ? (
               <>
                 {/* Grup 1: Belum Main (0x) - Prioritas Teratas */}
@@ -564,7 +584,7 @@ export function PlayerRoster({
                   <div className="space-y-2">
                     <div className="sticky top-0 z-10 px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#11241E] via-[#13191D] to-[#121318] border border-emerald-400/40 flex items-center gap-2 text-[11px] font-black text-emerald-200 whitespace-nowrap shadow">
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
-                      <span>
+                      <span className="truncate">
                         SUDAH MAIN · URUTAN GILIRAN BERIKUTNYA (
                         {playedStandby.length})
                       </span>

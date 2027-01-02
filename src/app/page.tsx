@@ -1580,59 +1580,61 @@ export default function JSSMabarApp() {
 
         <main className="max-w-6xl mx-auto px-3 sm:px-4 pt-6 space-y-6">
           {/* 3D Glossy Notification Bubble */}
-          <div className="px-4 sm:px-5 py-3.5 rounded-[30px] bg-gradient-to-b from-[#1E2538] via-[#141927] to-[#0D1019] backdrop-blur-md border border-slate-500/45 border-b-[4px] border-b-black/90 shadow-[inset_0_1px_1px_rgba(255,255,255,0.22),0_18px_38px_rgba(0,0,0,0.85)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start sm:items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-gradient-to-b from-[#FEF08A] via-[#FACC15] to-[#CA8A04] text-black flex items-center justify-center shrink-0 border border-yellow-200 shadow-[inset_0_2px_3px_rgba(255,255,255,0.8),0_6px_16px_rgba(245,184,46,0.45)]">
-                {pushEnabled ? (
-                  <BellRing className="w-4 h-4" />
-                ) : (
-                  <Bell className="w-4 h-4" />
-                )}
-              </div>
-              <div className="text-xs">
-                <p className="font-black text-white tracking-wide">
-                  {pushEnabled
-                    ? "Notifikasi Layar HP Aktif"
-                    : "Aktifkan Notifikasi Jadwal & Giliran Main di HP"}
-                </p>
-                {pushFeedback && (
-                  <p className="text-[11px] font-bold text-[#FDE047] mt-0.5">
-                    {pushFeedback}
+          {(isAdmin || !pushEnabled || Boolean(pushFeedback)) && (
+            <div className="px-4 sm:px-5 py-3.5 rounded-[30px] bg-gradient-to-b from-[#1E2538] via-[#141927] to-[#0D1019] backdrop-blur-md border border-slate-500/45 border-b-[4px] border-b-black/90 shadow-[inset_0_1px_1px_rgba(255,255,255,0.22),0_18px_38px_rgba(0,0,0,0.85)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start sm:items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-gradient-to-b from-[#FEF08A] via-[#FACC15] to-[#CA8A04] text-black flex items-center justify-center shrink-0 border border-yellow-200 shadow-[inset_0_2px_3px_rgba(255,255,255,0.8),0_6px_16px_rgba(245,184,46,0.45)]">
+                  {pushEnabled ? (
+                    <BellRing className="w-4 h-4" />
+                  ) : (
+                    <Bell className="w-4 h-4" />
+                  )}
+                </div>
+                <div className="text-xs">
+                  <p className="font-black text-white tracking-wide">
+                    {pushEnabled
+                      ? "Notifikasi Layar HP Aktif"
+                      : "Aktifkan Notifikasi Jadwal & Giliran Main di HP"}
                   </p>
-                )}
+                  {pushFeedback && (
+                    <p className="text-[11px] font-bold text-[#FDE047] mt-0.5">
+                      {pushFeedback}
+                    </p>
+                  )}
+                </div>
               </div>
-            </div>
 
-            <div className="flex items-center gap-2 shrink-0 overflow-x-auto pb-0.5 sm:pb-0">
-              {isAdmin && (
+              <div className="flex items-center gap-2 shrink-0 overflow-x-auto pb-0.5 sm:pb-0">
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={handleTestDevicePush}
+                    disabled={pushLoading}
+                    className="px-4 py-2 rounded-full text-xs font-black bg-gradient-to-b from-[#2E3752] to-[#1B2133] text-white border border-slate-400/50 border-b-[3px] border-b-black hover:border-[#FDE047] hover:-translate-y-0.5 active:translate-y-[1px] transition cursor-pointer disabled:opacity-50 whitespace-nowrap shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)]"
+                  >
+                    Tes Kirim
+                  </button>
+                )}
+
                 <button
                   type="button"
-                  onClick={handleTestDevicePush}
+                  onClick={handleEnableDevicePush}
                   disabled={pushLoading}
-                  className="px-4 py-2 rounded-full text-xs font-black bg-gradient-to-b from-[#2E3752] to-[#1B2133] text-white border border-slate-400/50 border-b-[3px] border-b-black hover:border-[#FDE047] hover:-translate-y-0.5 active:translate-y-[1px] transition cursor-pointer disabled:opacity-50 whitespace-nowrap shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)]"
+                  className={`px-4 py-2 rounded-full text-xs font-black transition cursor-pointer whitespace-nowrap hover:-translate-y-0.5 active:translate-y-[1px] ${
+                    pushEnabled
+                      ? "bg-gradient-to-b from-[#2A324B] to-[#181D2C] text-[#FDE047] border border-[#F5B82E]/60 border-b-[3px] border-b-black shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)]"
+                      : "bg-gradient-to-b from-[#FEF08A] via-[#FACC15] to-[#EAB308] text-black border border-yellow-200 border-b-4 border-b-[#92400E] shadow-[inset_0_1px_1px_rgba(255,255,255,0.7),0_8px_20px_rgba(245,184,46,0.35)]"
+                  } disabled:opacity-50`}
                 >
-                  Tes Kirim
+                  {pushLoading
+                    ? "Memproses..."
+                    : pushEnabled
+                      ? "Perbarui Izin Notif HP"
+                      : "Aktifkan Notif HP"}
                 </button>
-              )}
-
-              <button
-                type="button"
-                onClick={handleEnableDevicePush}
-                disabled={pushLoading}
-                className={`px-4 py-2 rounded-full text-xs font-black transition cursor-pointer whitespace-nowrap hover:-translate-y-0.5 active:translate-y-[1px] ${
-                  pushEnabled
-                    ? "bg-gradient-to-b from-[#2A324B] to-[#181D2C] text-[#FDE047] border border-[#F5B82E]/60 border-b-[3px] border-b-black shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)]"
-                    : "bg-gradient-to-b from-[#FEF08A] via-[#FACC15] to-[#EAB308] text-black border border-yellow-200 border-b-4 border-b-[#92400E] shadow-[inset_0_1px_1px_rgba(255,255,255,0.7),0_8px_20px_rgba(245,184,46,0.35)]"
-                } disabled:opacity-50`}
-              >
-                {pushLoading
-                  ? "Memproses..."
-                  : pushEnabled
-                    ? "Perbarui Izin Notif HP"
-                    : "Aktifkan Notif HP"}
-              </button>
+              </div>
             </div>
-          </div>
+          )}
 
           <SessionBar
             selectedDate={selectedDate}

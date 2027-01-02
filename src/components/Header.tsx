@@ -21,10 +21,10 @@ export function Header({
 }: HeaderProps) {
   return (
     <header className="sticky top-0 z-40 bg-gradient-to-b from-[#1E2538]/95 via-[#131826]/95 to-[#0B0E17]/95 backdrop-blur-md border-b-2 border-slate-500/45 shadow-[inset_0_1px_1px_rgba(255,255,255,0.2),0_14px_35px_rgba(0,0,0,0.88)]">
-      <div className="max-w-6xl mx-auto px-3 sm:px-4 py-3 flex items-center justify-between gap-3">
+      <div className="max-w-6xl mx-auto px-3 sm:px-4 py-3 flex items-center justify-between gap-2.5">
         {/* Kiri: Logo 3D & Nama Klub */}
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-11 h-11 rounded-2xl bg-gradient-to-b from-[#2E3752] to-[#171C2B] border-2 border-[#FDE047]/80 border-b-[3px] border-b-black shadow-[inset_0_1px_1px_rgba(255,255,255,0.3),0_6px_16px_rgba(245,184,46,0.3)] flex items-center justify-center overflow-hidden shrink-0">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-b from-[#2E3752] to-[#171C2B] border-2 border-[#FDE047]/80 border-b-[3px] border-b-black shadow-[inset_0_1px_1px_rgba(255,255,255,0.3),0_6px_16px_rgba(245,184,46,0.3)] flex items-center justify-center overflow-hidden shrink-0">
             {!logoError ? (
               <Image
                 src="/logo-jss.png"
@@ -61,20 +61,22 @@ export function Header({
               <button
                 type="button"
                 onClick={onLogout}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-gradient-to-b from-rose-500 to-rose-700 hover:brightness-110 text-white text-xs font-black border border-rose-300 border-b-[3px] border-b-rose-950 active:translate-y-[1px] transition cursor-pointer shadow-[inset_0_1px_1px_rgba(255,255,255,0.45),0_6px_16px_rgba(244,63,94,0.35)]"
+                className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-full bg-gradient-to-b from-rose-500 to-rose-700 hover:brightness-110 text-white text-xs font-black border border-rose-300 border-b-[3px] border-b-rose-950 active:translate-y-[1px] transition cursor-pointer shadow-[inset_0_1px_1px_rgba(255,255,255,0.45),0_6px_16px_rgba(244,63,94,0.35)]"
               >
                 <LogOut className="w-3.5 h-3.5" />
-                Keluar
+                <span>Keluar</span>
               </button>
             </>
           ) : (
             <button
               type="button"
               onClick={onOpenLogin}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-gradient-to-b from-[#FEF08A] via-[#FACC15] to-[#EAB308] hover:brightness-105 text-black text-xs font-black border border-yellow-200 border-b-4 border-b-[#92400E] active:border-b-0 active:translate-y-[2px] transition cursor-pointer shadow-[inset_0_1px_1px_rgba(255,255,255,0.8),0_6px_18px_rgba(245,184,46,0.4)]"
+              title="Login Admin"
+              aria-label="Login Admin"
+              className="inline-flex items-center justify-center gap-1.5 p-2.5 sm:px-4 sm:py-2 rounded-full bg-gradient-to-b from-[#2E3752] to-[#171C2B] sm:from-[#FEF08A] sm:via-[#FACC15] sm:to-[#EAB308] hover:brightness-110 text-[#FDE047] sm:text-black text-xs font-black border border-[#FDE047]/60 sm:border-yellow-200 border-b-[3px] sm:border-b-4 border-b-black sm:border-b-[#92400E] active:border-b-0 active:translate-y-[2px] transition cursor-pointer shadow-[inset_0_1px_1px_rgba(255,255,255,0.35),0_6px_18px_rgba(0,0,0,0.5)]"
             >
-              <LogIn className="w-3.5 h-3.5" />
-              Login Admin
+              <LogIn className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+              <span className="hidden sm:inline">Login Admin</span>
             </button>
           )}
         </div>
