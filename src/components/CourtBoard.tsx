@@ -385,10 +385,7 @@ export function CourtBoard({
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-2.5">
-                  <div className="px-3.5 py-2.5 rounded-2xl bg-gradient-to-b from-[#252A59] to-[#171B3B] border border-indigo-300/40 shadow-[inset_0_1px_1px_rgba(255,255,255,0.18)] text-center sm:text-left">
-                    <span className="block text-[10px] font-black uppercase tracking-wider text-rose-300">
-                      Tim A
-                    </span>
+                  <div className="px-4 py-3 rounded-2xl bg-gradient-to-b from-[#252A59] to-[#171B3B] border border-indigo-300/40 shadow-[inset_0_1px_1px_rgba(255,255,255,0.18)] text-center sm:text-left">
                     <span className="text-sm font-black text-white break-words">
                       {qm.team_a.map((p) => p.name).join(' & ')}
                     </span>
@@ -398,10 +395,7 @@ export function CourtBoard({
                     VS
                   </span>
 
-                  <div className="px-3.5 py-2.5 rounded-2xl bg-gradient-to-b from-[#252A59] to-[#171B3B] border border-indigo-300/40 shadow-[inset_0_1px_1px_rgba(255,255,255,0.18)] text-center sm:text-right">
-                    <span className="block text-[10px] font-black uppercase tracking-wider text-sky-300">
-                      Tim B
-                    </span>
+                  <div className="px-4 py-3 rounded-2xl bg-gradient-to-b from-[#252A59] to-[#171B3B] border border-indigo-300/40 shadow-[inset_0_1px_1px_rgba(255,255,255,0.18)] text-center sm:text-right">
                     <span className="text-sm font-black text-white break-words">
                       {qm.team_b.map((p) => p.name).join(' & ')}
                     </span>

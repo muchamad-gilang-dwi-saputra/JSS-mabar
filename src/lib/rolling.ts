@@ -24,16 +24,108 @@ const ALL_SYMMETRIC_TEMPLATES: SymmetricSkillTemplate[] = [
   'EXP_EXP',
 ];
 
+let lastSpinSignature = '';
+
+interface PartnerHistory {
+  recentPairs: Set<string>;
+  pairCounts: Map<string, number>;
+}
+
+function makePairKey(idA: string, idB: string): string {
+  return idA < idB ? `${idA}::${idB}` : `${idB}::${idA}`;
+}
+
+function buildPartnerHistory(nonQueuedMatches: Match[]): PartnerHistory {
+  const sortedMatches = [...nonQueuedMatches].sort(
+    (a, b) => b.match_number - a.match_number,
+  );
+  const playingCount = sortedMatches.filter(
+    (m) => m.status === 'PLAYING',
+  ).length;
+  const recentWindow = Math.max(2, playingCount + 1);
+
+  const recentPairs = new Set<string>();
+  const pairCounts = new Map<string, number>();
+
+  sortedMatches.forEach((m, idx) => {
+    const teams = [m.team_a, m.team_b];
+    for (const team of teams) {
+      if (Array.isArray(team) && team.length === 2) {
+        const key = makePairKey(team[0].id, team[1].id);
+        pairCounts.set(key, (pairCounts.get(key) ?? 0) + 1);
+        if (idx < recentWindow) {
+          recentPairs.add(key);
+        }
+      }
+    }
+  });
+
+  return { recentPairs, pairCounts };
+}
+
+function computePartnerRepeatPenalty(
+  teamA: Player[],
+  teamB: Player[],
+  history: PartnerHistory,
+): number {
+  let penalty = 0;
+
+  for (const team of [teamA, teamB]) {
+    if (team.length === 2) {
+      const key = makePairKey(team[0].id, team[1].id);
+      if (history.recentPairs.has(key)) {
+        penalty += 10;
+      }
+      penalty += history.pairCounts.get(key) ?? 0;
+    }
+  }
+
+  return penalty;
+}
+
+function isTeamLL(team: Player[]): boolean {
+  return team.length === 2 && team.every((p) => p.gender === 'L');
+}
+
+function isTeamPP(team: Player[]): boolean {
+  return team.length === 2 && team.every((p) => p.gender === 'P');
+}
+
+function isTeamPL(team: Player[]): boolean {
+  return (
+    team.length === 2 &&
+    team.some((p) => p.gender === 'P') &&
+    team.some((p) => p.gender === 'L')
+  );
+}
+
+function isSymmetricGenderMatch(teamA: Player[], teamB: Player[]): boolean {
+  return (
+    (isTeamLL(teamA) && isTeamLL(teamB)) ||
+    (isTeamPP(teamA) && isTeamPP(teamB)) ||
+    (isTeamPL(teamA) && isTeamPL(teamB))
+  );
+}
+
+function normalizeTeamDisplayOrder(team: Player[]): Player[] {
+  if (isTeamPL(team)) {
+    const female = team.find((p) => p.gender === 'P');
+    const male = team.find((p) => p.gender === 'L');
+    if (female && male) return [female, male];
+  }
+  return team;
+}
+
 export function formatCategoryLabel(cat: MatchCategory): string {
   switch (cat) {
     case 'MD':
-      return 'Ganda Cowok';
+      return 'LL vs LL';
     case 'WD':
-      return 'Ganda Cewek';
+      return 'PP vs PP';
     case 'XD':
-      return 'Campuran';
+      return 'PL vs PL';
     default:
-      return 'Otomatis';
+      return 'Campuran / Bebas';
   }
 }
 
@@ -146,12 +238,9 @@ export function detectCategoryFromTeams(
   teamA: Player[],
   teamB: Player[],
 ): MatchCategory {
-  const all = [...teamA, ...teamB];
-  const males = all.filter((p) => p.gender === 'L').length;
-  const females = all.filter((p) => p.gender === 'P').length;
-  if (males === 4) return 'MD';
-  if (females === 4) return 'WD';
-  if (males === 2 && females === 2) return 'XD';
+  if (isTeamLL(teamA) && isTeamLL(teamB)) return 'MD';
+  if (isTeamPP(teamA) && isTeamPP(teamB)) return 'WD';
+  if (isTeamPL(teamA) && isTeamPL(teamB)) return 'XD';
   return 'AUTO';
 }
 
@@ -242,6 +331,7 @@ function shuffleArray<T>(items: T[]): T[] {
 function buildRotationalPool(
   players: Player[],
   nonQueuedMatches: Match[],
+  isReroll: boolean,
 ): Player[] {
   const standby = players.filter((p) => p.status === 'STANDBY');
   const cooldownIds = getCooldownIds(standby, nonQueuedMatches);
@@ -261,9 +351,14 @@ function buildRotationalPool(
     const group = byMatchCount.get(count) ?? [];
 
     if (count === 0) {
-      result.push(
-        ...[...group].sort((a, b) => a.arrival_order - b.arrival_order),
+      const byArrival = [...group].sort(
+        (a, b) => a.arrival_order - b.arrival_order,
       );
+      if (isReroll) {
+        result.push(...shuffleArray(byArrival));
+      } else {
+        result.push(...byArrival);
+      }
     } else {
       const rested = group.filter((p) => !cooldownIds.has(p.id));
       const justFinished = shuffleArray(
@@ -279,9 +374,78 @@ function buildRotationalPool(
   return result;
 }
 
+function pickBestPairingForFour(
+  four: Player[],
+  history: PartnerHistory,
+  requireSymmetric: boolean,
+): {
+  teamA: Player[];
+  teamB: Player[];
+  resolvedCategory: MatchCategory;
+  penalty: number;
+} | null {
+  const candidateSplits: [Player[], Player[]][] = [
+    [
+      [four[0], four[1]],
+      [four[2], four[3]],
+    ],
+    [
+      [four[0], four[2]],
+      [four[1], four[3]],
+    ],
+    [
+      [four[0], four[3]],
+      [four[1], four[2]],
+    ],
+  ];
+
+  let best: {
+    teamA: Player[];
+    teamB: Player[];
+    resolvedCategory: MatchCategory;
+    penalty: number;
+    jitter: number;
+  } | null = null;
+
+  for (const [rawA, rawB] of candidateSplits) {
+    const tA = normalizeTeamDisplayOrder(rawA);
+    const tB = normalizeTeamDisplayOrder(rawB);
+    const symmetric = isSymmetricGenderMatch(tA, tB);
+
+    if (requireSymmetric && !symmetric) continue;
+
+    const penalty = computePartnerRepeatPenalty(tA, tB, history);
+    const jitter = Math.random();
+
+    if (
+      !best ||
+      penalty < best.penalty ||
+      (penalty === best.penalty && jitter < best.jitter)
+    ) {
+      best = {
+        teamA: tA,
+        teamB: tB,
+        resolvedCategory: detectCategoryFromTeams(tA, tB),
+        penalty,
+        jitter,
+      };
+    }
+  }
+
+  return best
+    ? {
+        teamA: best.teamA,
+        teamB: best.teamB,
+        resolvedCategory: best.resolvedCategory,
+        penalty: best.penalty,
+      }
+    : null;
+}
+
 function splitFourByCategory(
   pool: Player[],
   category: MatchCategory,
+  history: PartnerHistory,
 ): { teamA: Player[]; teamB: Player[]; resolvedCategory: MatchCategory } | null {
   const males = pool.filter((p) => p.gender === 'L');
   const females = pool.filter((p) => p.gender === 'P');
@@ -289,49 +453,137 @@ function splitFourByCategory(
   if (category === 'MD') {
     if (males.length < 4) return null;
     const chosen = males.slice(0, 4);
-    return {
-      teamA: [chosen[0], chosen[1]],
-      teamB: [chosen[2], chosen[3]],
-      resolvedCategory: 'MD',
-    };
+    const best = pickBestPairingForFour(chosen, history, true);
+    return best
+      ? { teamA: best.teamA, teamB: best.teamB, resolvedCategory: 'MD' }
+      : null;
   }
 
   if (category === 'WD') {
     if (females.length < 4) return null;
     const chosen = females.slice(0, 4);
-    return {
-      teamA: [chosen[0], chosen[1]],
-      teamB: [chosen[2], chosen[3]],
-      resolvedCategory: 'WD',
-    };
+    const best = pickBestPairingForFour(chosen, history, true);
+    return best
+      ? { teamA: best.teamA, teamB: best.teamB, resolvedCategory: 'WD' }
+      : null;
   }
 
   if (category === 'XD') {
     if (males.length < 2 || females.length < 2) return null;
-    const m = males.slice(0, 2);
-    const f = females.slice(0, 2);
-    return {
-      teamA: [m[0], f[0]],
-      teamB: [m[1], f[1]],
-      resolvedCategory: 'XD',
-    };
+    const chosen = [females[0], females[1], males[0], males[1]];
+    const best = pickBestPairingForFour(chosen, history, true);
+    return best
+      ? { teamA: best.teamA, teamB: best.teamB, resolvedCategory: 'XD' }
+      : null;
   }
 
   if (pool.length < 4) return null;
-  const top4 = pool.slice(0, 4);
-  const topMales = top4.filter((p) => p.gender === 'L');
-  const topFemales = top4.filter((p) => p.gender === 'P');
 
-  if (topMales.length === 2 && topFemales.length === 2) {
+  const top4 = pool.slice(0, 4);
+  const directSymmetric = pickBestPairingForFour(top4, history, true);
+  if (directSymmetric && directSymmetric.penalty === 0) {
     return {
-      teamA: [topMales[0], topFemales[0]],
-      teamB: [topMales[1], topFemales[1]],
-      resolvedCategory: 'XD',
+      teamA: directSymmetric.teamA,
+      teamB: directSymmetric.teamB,
+      resolvedCategory: directSymmetric.resolvedCategory,
     };
   }
 
-  const teamA = [top4[0], top4[1]];
-  const teamB = [top4[2], top4[3]];
+  // Cari kombinasi terbaik dalam tier match_count yang sama agar LL vs LL, PL vs PL, PP vs PP
+  // tetap terbentuk sekaligus menghindari pasangan berulang
+  const thresholdMatchCount = top4[3].match_count;
+  const sameTierPool = pool.filter((p) => p.match_count <= thresholdMatchCount);
+  const sameTierLimit = Math.min(sameTierPool.length, 10);
+
+  let bestSameTier: {
+    teamA: Player[];
+    teamB: Player[];
+    resolvedCategory: MatchCategory;
+    penalty: number;
+    indexSum: number;
+  } | null = null;
+
+  for (let i = 0; i < sameTierLimit - 3; i++) {
+    for (let j = i + 1; j < sameTierLimit - 2; j++) {
+      for (let k = j + 1; k < sameTierLimit - 1; k++) {
+        for (let l = k + 1; l < sameTierLimit; l++) {
+          const candidateFour = [
+            sameTierPool[i],
+            sameTierPool[j],
+            sameTierPool[k],
+            sameTierPool[l],
+          ];
+          const symmetric = pickBestPairingForFour(
+            candidateFour,
+            history,
+            true,
+          );
+          if (!symmetric) continue;
+
+          const indexSum = i + j + k + l;
+          if (
+            !bestSameTier ||
+            symmetric.penalty < bestSameTier.penalty ||
+            (symmetric.penalty === bestSameTier.penalty &&
+              indexSum < bestSameTier.indexSum)
+          ) {
+            bestSameTier = {
+              teamA: symmetric.teamA,
+              teamB: symmetric.teamB,
+              resolvedCategory: symmetric.resolvedCategory,
+              penalty: symmetric.penalty,
+              indexSum,
+            };
+          }
+        }
+      }
+    }
+  }
+
+  if (bestSameTier) {
+    return {
+      teamA: bestSameTier.teamA,
+      teamB: bestSameTier.teamB,
+      resolvedCategory: bestSameTier.resolvedCategory,
+    };
+  }
+
+  // Cek pool standby lebih luas jika tier terbawah tidak punya komposisi gender simetris
+  const fullLimit = Math.min(pool.length, 12);
+  for (let i = 0; i < fullLimit - 3; i++) {
+    for (let j = i + 1; j < fullLimit - 2; j++) {
+      for (let k = j + 1; k < fullLimit - 1; k++) {
+        for (let l = k + 1; l < fullLimit; l++) {
+          const candidateFour = [pool[i], pool[j], pool[k], pool[l]];
+          const symmetric = pickBestPairingForFour(
+            candidateFour,
+            history,
+            true,
+          );
+          if (symmetric) {
+            return {
+              teamA: symmetric.teamA,
+              teamB: symmetric.teamB,
+              resolvedCategory: symmetric.resolvedCategory,
+            };
+          }
+        }
+      }
+    }
+  }
+
+  // Fallback terakhir jika sisa pemain di GOR ganjil (misal 3L + 1P)
+  const fallback = pickBestPairingForFour(top4, history, false);
+  if (fallback) {
+    return {
+      teamA: fallback.teamA,
+      teamB: fallback.teamB,
+      resolvedCategory: fallback.resolvedCategory,
+    };
+  }
+
+  const teamA = normalizeTeamDisplayOrder([top4[0], top4[1]]);
+  const teamB = normalizeTeamDisplayOrder([top4[2], top4[3]]);
   return {
     teamA,
     teamB,
@@ -345,15 +597,18 @@ function findSkillMatchSplit(
   allowedA: Set<SymmetricSkillTemplate>,
   allowedB: Set<SymmetricSkillTemplate>,
   requireSameTemplate: boolean,
+  history: PartnerHistory,
+  allowAsymmetricGenderFallback = false,
 ): SpinResult | null {
   let bestSplit: {
     teamA: Player[];
     teamB: Player[];
     resolvedCategory: MatchCategory;
     matchSum: number;
+    symmetricGenderScore: number;
     diff: number;
-    xdBonus: number;
-    indexSum: number;
+    partnerPenalty: number;
+    tieScore: number;
   } | null = null;
 
   for (let i = 0; i < candidates.length - 3; i++) {
@@ -397,43 +652,71 @@ function findSkillMatchSplit(
           ];
 
           const matchSum = four.reduce((acc, p) => acc + p.match_count, 0);
-          const indexSum = i + j + k + l;
+          const baseIndexSum = i + j + k + l;
 
-          for (const [tA, tB] of rawPairings) {
-            const tplA = classifyTeamTemplate(tA);
-            const tplB = classifyTeamTemplate(tB);
+          for (const [rawA, rawB] of rawPairings) {
+            const tplA = classifyTeamTemplate(rawA);
+            const tplB = classifyTeamTemplate(rawB);
 
             if (!tplA || !tplB) continue;
             if (!allowedA.has(tplA) || !allowedB.has(tplB)) continue;
             if (requireSameTemplate && tplA !== tplB) continue;
 
             const wA =
-              getSkillWeight(tA[0].skill_level) +
-              getSkillWeight(tA[1].skill_level);
+              getSkillWeight(rawA[0].skill_level) +
+              getSkillWeight(rawA[1].skill_level);
             const wB =
-              getSkillWeight(tB[0].skill_level) +
-              getSkillWeight(tB[1].skill_level);
+              getSkillWeight(rawB[0].skill_level) +
+              getSkillWeight(rawB[1].skill_level);
             const diff = Math.abs(wA - wB);
             if (diff > 1) continue;
 
-            const detected = detectCategoryFromTeams(tA, tB);
-            if (category !== 'AUTO' && detected !== category) {
+            const tA = normalizeTeamDisplayOrder(rawA);
+            const tB = normalizeTeamDisplayOrder(rawB);
+
+            const isLL = isTeamLL(tA) && isTeamLL(tB);
+            const isPP = isTeamPP(tA) && isTeamPP(tB);
+            const isPL = isTeamPL(tA) && isTeamPL(tB);
+
+            if (category === 'MD' && !isLL) continue;
+            if (category === 'WD' && !isPP) continue;
+            if (category === 'XD' && !isPL) continue;
+
+            const symmetricGender = isSymmetricGenderMatch(tA, tB);
+            if (
+              category === 'AUTO' &&
+              !symmetricGender &&
+              !allowAsymmetricGenderFallback
+            ) {
               continue;
             }
 
-            const xdBonus = category === 'AUTO' && detected === 'XD' ? 1 : 0;
+            const symmetricGenderScore = symmetricGender ? 1 : 0;
+            const partnerPenalty = computePartnerRepeatPenalty(
+              tA,
+              tB,
+              history,
+            );
+            const detected = detectCategoryFromTeams(tA, tB);
+            const tieScore = baseIndexSum + Math.random() * 1.5;
 
             const isBetter =
               !bestSplit ||
               matchSum < bestSplit.matchSum ||
-              (matchSum === bestSplit.matchSum && diff < bestSplit.diff) ||
               (matchSum === bestSplit.matchSum &&
-                diff === bestSplit.diff &&
-                xdBonus > bestSplit.xdBonus) ||
+                symmetricGenderScore > bestSplit.symmetricGenderScore) ||
               (matchSum === bestSplit.matchSum &&
+                symmetricGenderScore === bestSplit.symmetricGenderScore &&
+                diff < bestSplit.diff) ||
+              (matchSum === bestSplit.matchSum &&
+                symmetricGenderScore === bestSplit.symmetricGenderScore &&
                 diff === bestSplit.diff &&
-                xdBonus === bestSplit.xdBonus &&
-                indexSum < bestSplit.indexSum);
+                partnerPenalty < bestSplit.partnerPenalty) ||
+              (matchSum === bestSplit.matchSum &&
+                symmetricGenderScore === bestSplit.symmetricGenderScore &&
+                diff === bestSplit.diff &&
+                partnerPenalty === bestSplit.partnerPenalty &&
+                tieScore < bestSplit.tieScore);
 
             if (isBetter) {
               bestSplit = {
@@ -441,9 +724,10 @@ function findSkillMatchSplit(
                 teamB: tB,
                 resolvedCategory: category === 'AUTO' ? detected : category,
                 matchSum,
+                symmetricGenderScore,
                 diff,
-                xdBonus,
-                indexSum,
+                partnerPenalty,
+                tieScore,
               };
             }
           }
@@ -466,6 +750,7 @@ function generateBalancedSkillMatch(
   category: MatchCategory,
   skillTeamA: SkillFilterOption,
   skillTeamB: SkillFilterOption,
+  history: PartnerHistory,
 ): SpinResult {
   const listA = expandFilterToTemplates(skillTeamA);
   const listB = expandFilterToTemplates(skillTeamB);
@@ -491,6 +776,8 @@ function generateBalancedSkillMatch(
       allowedA,
       allowedB,
       requireSameTemplate,
+      history,
+      false,
     ) ??
     (secondaryCandidates
       ? findSkillMatchSplit(
@@ -499,6 +786,19 @@ function generateBalancedSkillMatch(
           allowedA,
           allowedB,
           requireSameTemplate,
+          history,
+          false,
+        )
+      : null) ??
+    (category === 'AUTO'
+      ? findSkillMatchSplit(
+          primaryCandidates,
+          category,
+          allowedA,
+          allowedB,
+          requireSameTemplate,
+          history,
+          true,
         )
       : null);
 
@@ -537,7 +837,19 @@ export function generateSpinMatch(
     );
   }
 
-  const orderedPool = buildRotationalPool(availableStandby, nonQueuedMatches);
+  const currentSignature = `${spinMode}|${category}|${skillTeamA}|${skillTeamB}|${nonQueuedMatches.length}|${queuedMatches.length}|${availableStandby.map((p) => `${p.id}:${p.match_count}`).join(',')}`;
+  const isReroll = currentSignature === lastSpinSignature;
+  lastSpinSignature = currentSignature;
+
+  const history = buildPartnerHistory([
+    ...nonQueuedMatches,
+    ...queuedMatches,
+  ]);
+  const orderedPool = buildRotationalPool(
+    availableStandby,
+    nonQueuedMatches,
+    isReroll,
+  );
 
   if (spinMode === 'SKILL') {
     return generateBalancedSkillMatch(
@@ -545,13 +857,14 @@ export function generateSpinMatch(
       category,
       skillTeamA,
       skillTeamB,
+      history,
     );
   }
 
-  const split = splitFourByCategory(orderedPool, category);
+  const split = splitFourByCategory(orderedPool, category, history);
   if (!split) {
     throw new Error(
-      `Pemain standby tidak mencukupi untuk kategori ${formatCategoryLabel(category)}.`,
+      `Pemain standby tidak mencukupi untuk format ${formatCategoryLabel(category)}.`,
     );
   }
 

@@ -55,6 +55,7 @@ import {
   type SetRecord,
 } from "@/components/CourtBoard";
 import { LiveScoreBoard } from "@/components/LiveScoreBoard";
+import { HistoryStandingsPanel } from "@/components/HistoryStandingsPanel";
 import { PlayerRoster, EditablePlayerPayload } from "@/components/PlayerRoster";
 import { PaymentPanel } from "@/components/PaymentPanel";
 import { LoginModal } from "@/components/LoginModal";
@@ -498,6 +499,10 @@ export default function JSSMabarApp() {
     .sort((a, b) => a.match_number - b.match_number);
 
   const nonQueuedMatches = matches.filter((m) => m.status !== "QUEUED");
+
+  const finishedMatches = matches.filter(
+    (m) => m.is_finished || m.status === "FINISHED",
+  );
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1095,6 +1100,7 @@ export default function JSSMabarApp() {
         matchPlayerIds.includes(p.id) &&
         (p.status === "PLAYING" || p.status === "OUT"),
     );
+
     if (unavailablePlayer) {
       setErrorMsg(
         unavailablePlayer.status === "PLAYING"
@@ -1514,7 +1520,10 @@ export default function JSSMabarApp() {
     nonQueuedMatches.length > 0
       ? Math.max(...nonQueuedMatches.map((m) => m.match_number))
       : 0;
-  const standbyPlayers = players.filter((p) => p.status === "STANDBY");
+
+  const standbyPlayers = players.filter(
+    (p) => p.status === "STANDBY" && !queuedPlayerMap.has(p.id),
+  );
 
   const sortedDisplayPlayers = [
     ...sortByPriority(players, latestMatchNum),
@@ -1633,6 +1642,7 @@ export default function JSSMabarApp() {
             mainTab={effectiveMainTab}
             onTabChange={setMainTab}
             liveMatchesCount={activeMatches.length}
+            finishedMatchesCount={finishedMatches.length}
             paidCount={paidCount}
             unpaidCount={unpaidCount}
             totalPlayers={players.length}
@@ -1641,7 +1651,7 @@ export default function JSSMabarApp() {
             onOpenScheduleModal={() => setShowScheduleModal(true)}
           />
 
-          {errorMsg && effectiveMainTab === "LIVE_SCORE" && (
+          {errorMsg && effectiveMainTab !== "SPIN_MEMBER" && (
             <div className="px-4 py-3 rounded-2xl bg-amber-500/20 border-2 border-amber-400/60 text-xs font-black text-[#FEF08A] shadow-lg">
               {errorMsg}
             </div>
@@ -1859,6 +1869,13 @@ export default function JSSMabarApp() {
                 onFinishSet={handleFinishSet}
                 onResetMatchScore={handleResetMatchScore}
                 onSwapSides={handleSwapSides}
+                onFinishMatch={async (match) => {
+                  const isLastActive = activeMatches.length <= 1;
+                  await finishMatch(match);
+                  if (isLastActive) {
+                    setMainTab("ARENA");
+                  }
+                }}
               />
             </LiveScoreLandscape>
           ) : effectiveMainTab === "PAYMENT" ? (
@@ -1871,25 +1888,21 @@ export default function JSSMabarApp() {
               errorMsg={errorMsg}
               onTogglePaid={togglePaid}
             />
-          ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              <div className="lg:col-span-7 min-w-0 space-y-6">
-                <CourtBoard
-                  players={players}
-                  queuedMatches={queuedMatches}
-                  activeMatches={activeMatches}
-                  occupiedCourts={occupiedCourts}
-                  isAdmin={isAdmin}
-                  onPromoteQueued={promoteQueuedMatch}
-                  onCancelQueued={cancelQueuedMatch}
-                  onCancelActive={cancelActiveMatch}
-                  onFinishActive={finishMatch}
-                  onUpdateMatch={handleUpdateMatch}
-                  onUpdateScore={handleUpdateScore}
-                  onOpenLiveScore={handleOpenLiveScore}
-                />
-
-                {isAdmin && (
+          ) : effectiveMainTab === "HISTORY" ? (
+            <HistoryStandingsPanel
+              finishedMatches={finishedMatches}
+              players={players}
+            />
+          ) : effectiveMainTab === "SPIN_MEMBER" ? (
+            <div
+              className={
+                isAdmin
+                  ? "grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
+                  : "max-w-3xl mx-auto"
+              }
+            >
+              {isAdmin && (
+                <div className="lg:col-span-7 min-w-0">
                   <MatchmakingArena
                     isAdmin={isAdmin}
                     isFirstMatch={isFirstMatch}
@@ -1935,8 +1948,8 @@ export default function JSSMabarApp() {
                     onQueueMatch={queueMatch}
                     onStartMatch={startMatch}
                   />
-                )}
-              </div>
+                </div>
+              )}
 
               <PlayerRoster
                 totalPlayers={players.length}
@@ -1955,6 +1968,23 @@ export default function JSSMabarApp() {
                 onToggleHome={toggleHome}
                 onUpdatePlayer={handleUpdatePlayer}
                 onDeletePlayer={deletePlayer}
+              />
+            </div>
+          ) : (
+            <div className="max-w-4xl mx-auto">
+              <CourtBoard
+                players={players}
+                queuedMatches={queuedMatches}
+                activeMatches={activeMatches}
+                occupiedCourts={occupiedCourts}
+                isAdmin={isAdmin}
+                onPromoteQueued={promoteQueuedMatch}
+                onCancelQueued={cancelQueuedMatch}
+                onCancelActive={cancelActiveMatch}
+                onFinishActive={finishMatch}
+                onUpdateMatch={handleUpdateMatch}
+                onUpdateScore={handleUpdateScore}
+                onOpenLiveScore={handleOpenLiveScore}
               />
             </div>
           )}

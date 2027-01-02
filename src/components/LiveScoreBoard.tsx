@@ -1,7 +1,15 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Trophy, Plus, Minus, RotateCcw, Radio, ArrowLeftRight } from 'lucide-react';
+import {
+  Trophy,
+  Plus,
+  Minus,
+  RotateCcw,
+  Radio,
+  ArrowLeftRight,
+  CheckCircle2,
+} from 'lucide-react';
 import { Match } from '@/types/mabar';
 import { formatCategoryLabel } from '@/lib/rolling';
 
@@ -12,6 +20,7 @@ interface LiveScoreBoardProps {
   onFinishSet: (match: Match) => Promise<void> | void;
   onResetMatchScore: (match: Match) => Promise<void> | void;
   onSwapSides: (match: Match) => Promise<void> | void;
+  onFinishMatch?: (match: Match) => Promise<void> | void;
 }
 
 export function LiveScoreBoard({
@@ -21,9 +30,11 @@ export function LiveScoreBoard({
   onFinishSet,
   onResetMatchScore,
   onSwapSides,
+  onFinishMatch,
 }: LiveScoreBoardProps) {
   const [selectedMatchId, setSelectedMatchId] = useState<string>('');
   const [swappingId, setSwappingId] = useState<string | null>(null);
+  const [finishingId, setFinishingId] = useState<string | null>(null);
 
   if (activeMatches.length === 0) {
     return (
@@ -54,6 +65,16 @@ export function LiveScoreBoard({
       await onSwapSides(currentMatch);
     } finally {
       setSwappingId(null);
+    }
+  };
+
+  const handleFinishClick = async () => {
+    if (!onFinishMatch) return;
+    setFinishingId(currentMatch.id);
+    try {
+      await onFinishMatch(currentMatch);
+    } finally {
+      setFinishingId(null);
     }
   };
 
@@ -104,6 +125,18 @@ export function LiveScoreBoard({
 
           {isAdmin && (
             <div className="flex items-center gap-2 flex-wrap">
+              {onFinishMatch && (
+                <button
+                  type="button"
+                  disabled={finishingId === currentMatch.id}
+                  onClick={handleFinishClick}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-b from-emerald-400 to-emerald-600 hover:brightness-105 text-black text-xs font-black border border-emerald-200/80 border-b-2 border-b-emerald-950 active:border-b-0 active:translate-y-[1px] transition cursor-pointer disabled:opacity-50 whitespace-nowrap shadow-[inset_0_1px_1px_rgba(255,255,255,0.65)]"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  {finishingId === currentMatch.id ? 'Menyelesaikan...' : 'Selesai'}
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => onResetMatchScore(currentMatch)}
@@ -135,7 +168,7 @@ export function LiveScoreBoard({
           )}
         </div>
 
-        {/* 2 Kartu Skor Besar dengan Angka 3D Bubble (Tanpa Neon & Tanpa Riwayat Set Bawah) */}
+        {/* 2 Kartu Skor Besar dengan Angka 3D Bubble */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {/* Sisi Kiri (Merah 3D Bubble) */}
           <div className="rounded-[30px] bg-gradient-to-b from-[#3B1726] via-[#210E17] to-[#12070C] border-2 border-rose-400/60 border-b-[5px] border-b-black p-5 flex flex-col items-center justify-between gap-3 shadow-[inset_0_2px_2px_rgba(255,255,255,0.22),0_14px_30px_rgba(0,0,0,0.85)]">
